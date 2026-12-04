@@ -1,0 +1,6 @@
+# MANIFEST.sha256 —— superwhale-bundle-personal vendor 清单（taskbook B0 / tooling-req#52）
+# 数据行 = 标准 sha256sum 格式（sha256sum -c 可验）；其余为 # 注释行（GNU coreutils -c 忽略注释行）
+# dsh-reme-lite-0.4.0-d4f3b92.tgz · 67950 B · 来源=superwhale-blueprint deploy/tgz 字节拷入（cmp 同）
+#   npm=dsh-reme-lite@0.4.0（tar 实读 package/package.json）· 包内自带 cordis.patch.yml（node-memory 隔离组 insert）
+#   pnpm-lock.yaml 解该 file: 依赖的 sha512 与 blueprint deploy/tgz/MANIFEST.sha256 记录一致
+1da8aa0a976e6e14bf38b3adbbf6cec275bc1ee9597579bce0dae685f6d331d2  vendor/dsh-reme-lite-0.4.0-d4f3b92.tgz

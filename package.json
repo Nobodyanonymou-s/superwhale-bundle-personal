@@ -1,0 +1,12 @@
+{
+  "name": "superwhale-bundle-personal",
+  "version": "0.1.0",
+  "description": "SuperWhale 个人版 bundle：团队页功能 + 去多人裁剪 + 周边插件（非上游、非官方）",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": { ".": "./lib/index.js", "./cordis.patch.yml": "./cordis.patch.yml", "./package.json": "./package.json" },
+  "files": ["lib/index.js", "cordis.patch.yml", "vendor/"],
+  "engines": { "node": ">=22.19.0", "dsh": "^0.2.1-rc.4" },
+  "dsh": { "manifestVersion": 1, "bundle": { "patch": "./cordis.patch.yml" } }
+}
