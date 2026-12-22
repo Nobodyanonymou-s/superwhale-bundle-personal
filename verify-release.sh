@@ -23,13 +23,13 @@ TGZ="$PACK/superwhale-bundle-personal-${VERSION}.tgz"
 [ -f "$TGZ" ] && ok "1.2 tarball 存在 $TGZ" 1 || ok "1.2 tarball 存在 $TGZ" 0
 eq "1.3 tarball 无 prepare 脚本（package.json scripts 无 prepare）" "$(node -e "const p=require('./package.json'); process.stdout.write(p.scripts&&p.scripts.prepare?'has':'none')")" none
 TARLIST="$OUT/tar-list.txt"; tar -tzf "$TGZ" > "$TARLIST" 2>/dev/null || true
-for f in package/package.json package/lib/index.js package/cordis.patch.yml package/carrier/chat.mjs package/carrier/workbench.html package/vendor/dsh-reme-lite-0.4.0-d4f3b92.tgz package/LICENSE package/NOTICE package/MANIFEST.sha256; do
+for f in package/package.json package/lib/index.js package/cordis.patch.yml package/carrier/chat.mjs package/carrier/workbench.html package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz package/LICENSE package/NOTICE package/MANIFEST.sha256; do
   if grep -qx "$f" "$TARLIST"; then ok "1.4 tarball 含 $f" 1; else ok "1.4 tarball 含 $f" 0; fi
 done
 MAN="$OUT/manifest.txt"; if sha256sum -c MANIFEST.sha256 >"$MAN" 2>&1; then ok "1.5 MANIFEST.sha256 逐字节校验（reme-lite vendor）" 1; else ok "1.5 MANIFEST.sha256 逐字节校验" 0 "$(cat "$MAN")"; fi
-eq "1.6 engines.dsh 保持 ^0.2.1-rc.4（#52 合规口径）" "$(node -p "require('./package.json').engines.dsh")" '^0.2.1-rc.4'
+eq "1.6 engines.dsh 并集 ^0.2.1-rc.4 || ^0.3.0-rc.4（v0.2.0 口径）" "$(node -p "require('./package.json').engines.dsh")" '^0.2.1-rc.4 || ^0.3.0-rc.4'
 eq "1.7 README 首行含「非上游、非官方」" "$(head -1 README.md | grep -c '非上游、非官方')" 1
-cp vendor/dsh-reme-lite-0.4.0-d4f3b92.tgz "$PACK/vendor/"
+cp vendor/dsh-reme-lite-0.6.0-cf98b76.tgz "$PACK/vendor/"
 PAGE_BYTES=$(stat -c%s carrier/workbench.html)
 
 PROXY=()
@@ -40,7 +40,7 @@ DOCKER=(docker run --rm --user "$UIDG" --network host -v "$PACK:/pack:ro" -v "$H
 # ── 2. 一次性容器：两步装 + list 对齐 + schema/reme + memory_search 锚 ──
 "${DOCKER[@]}" --name "b52-install-$$" "$IMG" -c '
 set -e
-dsh plugin --profile p add /pack/vendor/dsh-reme-lite-0.4.0-d4f3b92.tgz >/tmp/add1.log 2>&1
+dsh plugin --profile p add /pack/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz >/tmp/add1.log 2>&1
 dsh plugin --profile p add /pack/superwhale-bundle-personal-'"$VERSION"'.tgz >/tmp/add2.log 2>&1
 echo STEP1_2_OK
 dsh plugin --profile p list --json >/tmp/list.json 2>/dev/null || true
@@ -65,7 +65,7 @@ const got=Object.fromEntries(Object.entries(deps).map(([k,v])=>[k,v.version]));
 console.log(JSON.stringify(got))
 NODE
 LISTCHECK=$(cat "$OUT/list-check.txt")
-if echo "$LISTCHECK" | grep -q '"dsh-reme-lite":"0.4.0"' && echo "$LISTCHECK" | grep -q '"superwhale-bundle-personal":"'"$VERSION"'"'; then ok "2.2 dsh plugin list --json 与 manifest 对齐（reme-lite@0.4.0 + bundle@$VERSION）" 1; else ok "2.2 dsh plugin list 与 manifest 对齐" 0 "$LISTCHECK"; fi
+if echo "$LISTCHECK" | grep -q '"dsh-reme-lite":"0.6.0"' && echo "$LISTCHECK" | grep -q '"superwhale-bundle-personal":"'"$VERSION"'"'; then ok "2.2 dsh plugin list --json 与 manifest 对齐（reme-lite@0.6.0 + bundle@$VERSION）" 1; else ok "2.2 dsh plugin list 与 manifest 对齐" 0 "$LISTCHECK"; fi
 grep -q '^SCHEMA_RC=0$' "$OUT/install.out" && ok "2.3 dump-config-schema rc=0" 1 || ok "2.3 dump-config-schema rc=0" 0
 SCHEMA="$OUT/schema.json"; sed -n '/^SCHEMA_BODY$/,/^CFG_BODY$/p' "$OUT/install.out" | sed '1d;$d' > "$SCHEMA"
 grep -q '"complete": *true' "$SCHEMA" && ok "2.4 schema complete=true" 1 || ok "2.4 schema complete=true" 0
@@ -79,11 +79,12 @@ TOOLC=$(sed -n 's/^REME_TOOL_COUNT=//p' "$OUT/install.out" | head -1)
 # ── 3. 一次性容器：profile web 真起 → 载体插件三约束 + personal 裁剪 + 页面/回退 ──
 "${DOCKER[@]}" --name "b52-boot-$$" "$IMG" -c '
 set -e
-dsh plugin --profile web add /pack/vendor/dsh-reme-lite-0.4.0-d4f3b92.tgz >/tmp/a1.log 2>&1
+dsh plugin --profile web add /pack/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz >/tmp/a1.log 2>&1
 dsh plugin --profile web add /pack/superwhale-bundle-personal-'"$VERSION"'.tgz >/tmp/a2.log 2>&1
 dsh --profile web --host 127.0.0.1 --port 3199 --no-open >/tmp/web.log 2>&1 &
 W=$!
 for i in $(seq 1 80); do grep -q "superwhale-carrier] 启动" /tmp/web.log 2>/dev/null && break; kill -0 $W 2>/dev/null || break; sleep 0.25; done
+for i in $(seq 1 60); do grep -q "dsh web:" /tmp/web.log 2>/dev/null && break; kill -0 $W 2>/dev/null || break; sleep 0.25; done
 CPORT=$(grep -o "superwhale-carrier] 启动.*http://127.0.0.1:[0-9]*" /tmp/web.log | grep -o "[0-9]*$" | head -1 || true)
 DTOK=$(grep -o "token=[A-Za-z0-9_-]*" /tmp/web.log | head -1 | cut -d= -f2 || true)
 echo CPORT=$CPORT

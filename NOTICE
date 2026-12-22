@@ -6,11 +6,11 @@ superwhale-bundle-personal — NOTICE
 
 ## 随包 vendor 的上游/周边组件（钉版本 + digest）
 
-1. dsh-reme-lite 0.4.0
-   - commit 锁：d4f3b92（文件名 dsh-reme-lite-0.4.0-d4f3b92.tgz；MANIFEST.sha256 逐字节校验）
-   - sha256：1da8aa0a976e6e14bf38b3adbbf6cec275bc1ee9597579bce0dae685f6d331d2
+1. dsh-reme-lite 0.6.0
+   - commit 锁：cf98b76（上游/周边源 `refer/dsh-reme-lite`；文件名 dsh-reme-lite-0.6.0-cf98b76.tgz；MANIFEST.sha256 逐字节校验）
+   - sha256：c76eeecca11e61d5c327193e80c5d6440161de8f59c4f4323958978fcbc58e3e
    - 许可：Apache-2.0（包内自带 LICENSE/NOTICE）
-   - 来源：superwhale-blueprint deploy/tgz 字节拷入（与上游 npm 未发布，仅 tarball 锁）
+   - 来源：由 `refer/dsh-reme-lite`@cf98b76 本地重打（`npm pack --ignore-scripts`）；仅改 `package.json` `engines.dsh` → `^0.2.1-alpha.2 || ^0.3.0-rc.4`（0.3.0-rc.4 升级前置，#221/217-C）。与上游 npm 未发布，仅 tarball 锁。
    - 提供的工具（含）：memory_search / memory_write / memory_dream / memory_schedule
 
 ## 本版未纳入的组件（如实声明）
@@ -22,7 +22,6 @@ superwhale-bundle-personal — NOTICE
 
 ## 运行基线
 
-- dsh 生产/个人版基线：0.2.2-rc.5；engines.dsh = `^0.2.1-rc.4`（includePrerelease 口径覆盖 rc.5；ADR-015，
-  不改锁）。node >= 22.19.0。
+- dsh 生产/个人版基线：0.2.2-rc.5 / 升级基线 0.3.0-rc.4；engines.dsh = `^0.2.1-rc.4 || ^0.3.0-rc.4`（includePrerelease 口径两版均满足）。node >= 22.19.0（0.3.0-rc.4 需 Node >= 24.22.3）。
 - 载体资源 `carrier/` 来自 superwhale-blueprint `team-container/control/carriers/`（同源：chat.mjs、
   workbench.html、assets/）；本包不新增聚合端点。

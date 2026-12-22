@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0] - 2026-12-22
+
+### 变更（217-C / #221）
+
+- `engines.dsh`：`^0.2.1-rc.4` → `^0.2.1-rc.4 || ^0.3.0-rc.4`（0.2.2-rc.5 与 0.3.0-rc.4 经 app-boot `evaluatePluginCompatibility` 均判满足；0.3.0-rc.4 下旧值被判 unmet）。
+- 随包 `dsh-reme-lite`：0.4.0（d4f3b92）→ **0.6.0（cf98b76）**（`refer/dsh-reme-lite` 源重打，仅改 `engines.dsh` → `^0.2.1-alpha.2 || ^0.3.0-rc.4`；sha256 `c76eeecca11e61d5…`）。
+- `MANIFEST.sha256` / `NOTICE` / `README.md` / `QUICKSTART.md` / `verify-release.sh` 随 reme-lite 0.6.0 与版本同步；新增 `verify-release-030.sh`（0.3.0-rc.4 + Node ≥24.22.3 预飞读数脚本）。
+- 已知：reme-lite peerDependencies `@deepseek-ai/schemastery: 3.18.5` 精确 vs dsh 0.3.0 `~3.20.1`（pnpm 报 missing peer 警告；0.3.0 预飞 schema/dump-config/web boot 实测见 #221 报告）；bundle 无 `dependencies`、两步装不变。
+
 ## [0.1.0] - 2026-12-22
 
 ### 新增
