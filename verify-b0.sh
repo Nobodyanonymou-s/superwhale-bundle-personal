@@ -5,7 +5,7 @@
 #       schemastery/cosmokit；曾试 --network none，file:/peer 解析全断，故按实测换 host+代理）。
 # 装：两步——先 add vendor 里的 reme-lite tgz，再 add bundle tgz（bundle 无 dependencies，见 README）。
 # 前提布局（缺 vendor/ 则 step1 必 ENOENT——pnpm 按 /pack 根找路径）：
-#   /tmp/b0/superwhale-bundle-personal-0.1.0.tgz
+#   /tmp/b0/superwhale-bundle-personal-0.2.0.tgz
 #   /tmp/b0/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz      ← 与仓内 vendor/ 字节同（cmp 过）
 # 三条硬断言（任一不满足脚本退 1）：
 #   A1 dump-config-schema rc=0
@@ -25,7 +25,7 @@ docker run --rm --network host --name "b0-verify-$$" \
     echo "--- 两步装 step1/2: reme-lite ---";
     dsh plugin --profile b0 add /pack/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz 2>&1 | tail -5;
     echo "--- 两步装 step2/2: bundle ---";
-    dsh plugin --profile b0 add /pack/superwhale-bundle-personal-0.1.0.tgz 2>&1 | tail -5;
+    dsh plugin --profile b0 add /pack/superwhale-bundle-personal-0.2.0.tgz 2>&1 | tail -5;
     rc=0; dsh --profile b0 --dump-config-schema > /tmp/schema.json 2>/tmp/schema.err || rc=$?;
     echo "dump-config-schema rc=$rc";
     grep -o "\"complete\": *[a-z]*" /tmp/schema.json | head -1;
