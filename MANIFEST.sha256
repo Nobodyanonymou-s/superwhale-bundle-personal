@@ -1,6 +1,10 @@
-# MANIFEST.sha256 —— superwhale-bundle-personal vendor 清单（taskbook B0 / tooling-req#52）
+# MANIFEST.sha256 —— superwhale-bundle-personal 清单（#52 B0→B3 定版批）
 # 数据行 = 标准 sha256sum 格式（sha256sum -c 可验）；其余为 # 注释行（GNU coreutils -c 忽略注释行）
 # dsh-reme-lite-0.4.0-d4f3b92.tgz · 67950 B · 来源=superwhale-blueprint deploy/tgz 字节拷入（cmp 同）
-#   npm=dsh-reme-lite@0.4.0（tar 实读 package/package.json）· 包内自带 cordis.patch.yml（node-memory 隔离组 insert）
+#   npm=dsh-reme-lite@0.4.0（tar 实读 package/package.json）· commit 锁=d4f3b92 · 包内自带 cordis.patch.yml（node-memory 隔离组 insert）
 #   pnpm-lock.yaml 解该 file: 依赖的 sha512 与 blueprint deploy/tgz/MANIFEST.sha256 记录一致
+# dsh-superagent-sw：本版未纳入（#110 S0 未过；见 NOTICE）；core/executor diff 存在 → 按 #52 验收仅 S0 后可接入
+# LICENSE=Apache-2.0；NOTICE=上游/周边组件钉版与未纳入声明（随包 files 携带）
 1da8aa0a976e6e14bf38b3adbbf6cec275bc1ee9597579bce0dae685f6d331d2  vendor/dsh-reme-lite-0.4.0-d4f3b92.tgz
+c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
+60b9524bbf2295aba2b2d19b0a3750a53cc0d55d6a17e15949dd31942624be4a  NOTICE

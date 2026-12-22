@@ -1,8 +1,9 @@
 # superwhale-bundle-personal —— bundle patch（dsh manifestVersion 1）
 #
-# 现状：不 insert 任何行。dsh-reme-lite 的插件行由其包内自带的 cordis.patch.yml
-# 负责插入（node-memory 隔离组一行）；bundle 这里再 insert 同名包会双重插入
-# ——实测 0.2.1-rc.4，schema 里出现两行 dsh-reme-lite（隔离组一行 + 本 patch 一行）。
+# 现状（#52 B2）：只 insert 本包自己的载体插件行（superwhale-carrier，main=lib/index.js）。
+# dsh-reme-lite 的插件行由其包内自带的 cordis.patch.yml 负责插入（node-memory 隔离组一行）；
+# bundle 这里再 insert 同名包会双重插入——实测 0.2.1-rc.4，schema 里出现两行 dsh-reme-lite
+# （隔离组一行 + 本 patch 一行）。
 #
 # 以后要覆写 lite 的 config（如 dreamCron / language）时，用下面的整块覆写示例。
 # 注意：`- id: xxx` 是整块覆写，config 不深合并——要写就写全量 config。
@@ -10,5 +11,7 @@
 #   config: {}
 #
 # 形态约束：dsh 校验本文件必须是「顶层 YAML 数组」（纯注释文件解析为 null，实测被拒
-# "must be a top-level YAML array of loader patch entries"），故以空数组收尾：
-[]
+# "must be a top-level YAML array of loader patch entries"）。
+- insert:
+    - id: superwhale-carrier
+      name: superwhale-bundle-personal

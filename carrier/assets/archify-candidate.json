@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SuperWhale 仓全局 · 计划点 → 改动点 traceability",
+    "output": "superwhale-arch.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "t11",
+      "type": "backend",
+      "label": "T1.1 鉴权",
+      "sublabel": "ADR-010",
+      "pos": [
+        40,
+        90
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t12",
+      "type": "backend",
+      "label": "T1.2 会话",
+      "sublabel": "ro/write",
+      "pos": [
+        200,
+        90
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t13",
+      "type": "backend",
+      "label": "T1.3 流式渲染",
+      "sublabel": "真取消",
+      "pos": [
+        40,
+        180
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t21",
+      "type": "backend",
+      "label": "T2.1 房栏",
+      "sublabel": "IM 同窗",
+      "pos": [
+        200,
+        180
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t22",
+      "type": "backend",
+      "label": "T2.2 身份@",
+      "sublabel": "scope 两改",
+      "pos": [
+        760,
+        90
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t31",
+      "type": "backend",
+      "label": "T3.1 审批卡",
+      "sublabel": "route b",
+      "pos": [
+        400,
+        180
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t32",
+      "type": "backend",
+      "label": "T3.2 知识通道",
+      "sublabel": "B4",
+      "pos": [
+        920,
+        90
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t33",
+      "type": "backend",
+      "label": "T3.3 G5 认领",
+      "sublabel": "ADR-012",
+      "pos": [
+        400,
+        90
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t41",
+      "type": "backend",
+      "label": "T4.1 事务性",
+      "sublabel": "P2 可滑",
+      "pos": [
+        560,
+        180
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t42",
+      "type": "backend",
+      "label": "T4.2 CDP 面",
+      "sublabel": "D 路",
+      "pos": [
+        560,
+        90
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t43",
+      "type": "backend",
+      "label": "T4.3 收口池",
+      "sublabel": "清账",
+      "pos": [
+        920,
+        180
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "t44",
+      "type": "backend",
+      "label": "T4.4 分叉基线",
+      "sublabel": "转开源",
+      "pos": [
+        760,
+        180
+      ],
+      "size": [
+        150,
+        50
+      ]
+    },
+    {
+      "id": "personal",
+      "type": "cloud",
+      "label": "个人容器",
+      "sublabel": "personal-container",
+      "pos": [
+        400,
+        360
+      ],
+      "size": [
+        180,
+        70
+      ],
+      "tag": "个人仓"
+    },
+    {
+      "id": "workbench",
+      "type": "frontend",
+      "label": "工作台",
+      "sublabel": "workbench",
+      "pos": [
+        40,
+        360
+      ],
+      "size": [
+        180,
+        70
+      ],
+      "tag": "个人仓"
+    },
+    {
+      "id": "team",
+      "type": "cloud",
+      "label": "团队容器",
+      "sublabel": "team-container",
+      "pos": [
+        760,
+        360
+      ],
+      "size": [
+        180,
+        70
+      ],
+      "tag": "团队仓"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "需求仓（设计仓 SuperWhale）",
+      "wraps": [
+        "t11",
+        "t12",
+        "t13",
+        "t21",
+        "t22",
+        "t31",
+        "t32",
+        "t33",
+        "t41",
+        "t42",
+        "t43",
+        "t44"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "个人仓",
+      "wraps": [
+        "personal",
+        "workbench"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "团队仓",
+      "wraps": [
+        "team"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "c-t11",
+      "from": "t11",
+      "to": "workbench",
+      "label": "鉴权落工作台"
+    },
+    {
+      "id": "c-t12",
+      "from": "t12",
+      "to": "workbench",
+      "label": "会话代理"
+    },
+    {
+      "id": "c-t13",
+      "from": "t13",
+      "to": "workbench",
+      "label": "流式渲染"
+    },
+    {
+      "id": "c-t21",
+      "from": "t21",
+      "to": "workbench",
+      "label": "房栏 UI"
+    },
+    {
+      "id": "c-t21b",
+      "from": "t21",
+      "to": "team",
+      "label": "房间数据"
+    },
+    {
+      "id": "c-t22",
+      "from": "t22",
+      "to": "team",
+      "label": "@ 身份"
+    },
+    {
+      "id": "c-t31",
+      "from": "t31",
+      "to": "personal",
+      "label": "审批桥"
+    },
+    {
+      "id": "c-t31b",
+      "from": "t31",
+      "to": "workbench",
+      "label": "三态卡"
+    },
+    {
+      "id": "c-t32",
+      "from": "t32",
+      "to": "team",
+      "label": "知识通道"
+    },
+    {
+      "id": "c-t33",
+      "from": "t33",
+      "to": "personal",
+      "label": "g5-watch"
+    },
+    {
+      "id": "c-t42",
+      "from": "t42",
+      "to": "personal",
+      "label": "cdp-sidecar"
+    },
+    {
+      "id": "c-t44",
+      "from": "t44",
+      "to": "personal",
+      "label": "安全基线",
+      "variant": "dashed"
+    },
+    {
+      "id": "c-t44b",
+      "from": "t44",
+      "to": "team",
+      "label": "安全基线",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "计划点（T 级任务）",
+      "items": [
+        "12 个任务 T1.1–T4.4，映射到个人仓/团队仓的改动点"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "改动点（目录）",
+      "items": [
+        "个人容器 personal-container",
+        "工作台 workbench",
+        "团队容器 team-container"
+      ]
+    }
+  ]
+}
