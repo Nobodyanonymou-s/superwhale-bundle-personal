@@ -1689,7 +1689,9 @@ const routes = async (req, res, url) => {
     // mint 留 member（#22「记 EDD」成员工作流），burn 同收 admin（会写「撤销」类账本事实）
     // #72 二期（窗 D，2026-11-30）：SERVICE 票不再 = admin——治理动作只认账号体系 admin
     //   （服务要动 EDD 开关就建自己的服务账号给 admin 档，共享钥匙退休；中间件层命中已留痕 service_token_used）
-    const isAdmin = req.swRole === 'admin'
+    // #228（master 2026-12-24 裁「EDD 保留」；对照文档 #8：个人 auth_system=false 永无 admin）：
+    //   个人单人形态下本机主人即 admin——开关放行（团队 admin 闸不变；member/service 面仍不走）
+    const isAdmin = req.swRole === 'admin' || PERSONAL
     if (!isAdmin) { if (req.swSvc) svcDeny(req); return json(res, 403, { error: 'EDD 开关仅 admin——治理动作不走 member 面' }) }
     const b = await readBody(req, res)
     setEddEnabled(b?.enabled === true)
