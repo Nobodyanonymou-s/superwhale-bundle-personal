@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.1] - 2026-12-26
+
+### 个人版功能缺失修复批（tooling-req #224/#225/#225-229 六卡同批；复现基 v0.2.0，原档 `general/personal-v020-repro-cc-dev-20261226`）
+
+- **载体/页面刷新（#224-4 基线）**：`carrier/chat.mjs` 206,676→246,571 B、`carrier/workbench.html` 320,663→**333,876 B（dist 0a627e09…，6e5146eb 的 card-frame/cards-panel 段随刷到位——卡片正文预览/卡片面板缺失即此因）**；assets 与团队逐字节全同。同文件两形态：团队正本自带 PERSONAL 分支，个人改动全部门控、团队形态行为不变。
+- **#224-1 @agent 唤起（真通）**：个人形态本机主人消息按真实身份记 `auth_by:PERSONAL_USER`/`auth_kind:account`（loopback+成员闸=身份保证，非采信请求体）——过 router 侧 ticketVerified 判据；`NUDGE_AGENTS` 个人形态动态派生=general 成员∩账号表（`revoked=0`；O1 建号即入名单）；`/auth/status` 直查账号票（`me=dsh`）。E2E：@dsh `resolved:true`→3s `[点名未接] dsh`→superagent `dispatch-audit ticket_verified:true/admitted/dispatcher_whitelist`。
+- **#224-2 新建 agent 入口**：`/features` 三键→**八键**（#54 O1 五键随刷到位）；个人形态 `canCreateAgent=OPEN_AGENT`（本机主人即建号人）；`openSurface` 个人无票请求=隐式 admin 主人（带票按票面、坏票照拒）——`POST /agents` 建号+入册+一次性 token+`open_audit` 审计行全链通；默认关（`SW_OPEN_AGENT=1` 开）。
+- **#224-3 dsh-superagent-sw 随包**：vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz（244,027 B；sha256 `e16f877f…`；#125 同 pin、适配基线 #110）——独立 profile `superagent` 形态 + `SUPERWHALE_URL`/`SUPERWHALE_TOKEN_FILE` 连个人载体；B1 名册放行（`GET /rooms/:id/members` 有效账号票 200 只读、无票 404 照旧）——fork 成员闸 fail-closed 的 roster 面。tarball 未携带 NOTICE.md（fork `files` 缺口，NOTICE 如实声明）；安装/配置见 QUICKSTART §3。
+- **#224-5 UI 残留清理**：个人形态三角色快捷钮（@dsh/@librarian/@builder）不渲染（无 bridge=死入口）、看板空态去 `@dsh plan_create`（只留 /card 真功能）；团队形态原样。
+- **#225（cc-local）/架构降级**：`archSpawn` env 第六键 `ELECTRON_RUN_AS_NODE:'1'`、deliver 失败带真实读数（无回执/无产物+stderr 尾）、`/arch/status` roadmap 缺+PERSONAL ⇒ 200 降级 `{status:null,note:"进度数据未配置…"}`（内部归因句与 503 不现）。
+- **#226 仓库采集器随包+自动调度**：新增 `carrier/repos-collect.mjs`（Node 版，对齐团队 collect.py 形状：commit 面 local 直读/github mirror、PR 面 GitHub pulls 高水位+四列契约、tokenRef 只收 `env:NAME`（dsh 10460 裁））；启动即首采（8s）+定时（缺省 3600s、env 可调）+`PUT /repos/config` 成功触发（2s 防抖）；输出 `general/repos-digest`（同团队形状+每条带 id 供 #229 联动）；`/repos` 空态 note 个人文案（不再指团队路径）。已知边界：github 私有仓 v0.2.1 只支持公开仓 mirror。
+- **#227-1 composer 提示清零**：个人形态 `textarea#say` placeholder 空（master q-1798127642 答「1和2」之1；DOM 断言 `placeholder:""`）；#227-2 架构卡提示随 #225 降级形态（`status:null+note`）由页面批达成。
+- **#229（cc-local）**：`GET/PUT /repos/config` 单一配置资源（schema v1、dsh 10460 裁）+ 架构键随仓（`arch-candidate-<id>`、`?repo=`）；本包采集器与其同源（#226 输入=其 repos[]）。
+- **verify-release.sh 3.3 断言更新（dsh 10476 批内期望更新裁定）**：旧三键 `{"personal":true,"auth":false,"user":"master"}`（0.2.0 口径）被八键取代（个人默认关全 false 形态）；1.4 tarball 含件清单增 `package/vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz` 与 `package/carrier/repos-collect.mjs`。改前/改后断言与运行原行见发布报告。
+- 回归原行（一次性容器 E2E）：features 八键 / O1 建号 201+审计 / @dsh resolved+account / nudge 动态行 / roster 带票 200 无票 404 / arch 降级 200 / repos-config PUT+回读+4 负例 400 / 采集→digest（today:2/week:3/daily 回溯格/recent 序）→页卡渲染「test-repo · 今日 2 / 7 天 3」。干净机 QUICKSTART 复测（#52 B4）随发布执行。
+
 ## [0.2.0] - 2026-12-22
 
 ### 变更（217-C / #221）

@@ -13,12 +13,22 @@ superwhale-bundle-personal — NOTICE
    - 来源：由 `refer/dsh-reme-lite`@cf98b76 本地重打（`npm pack --ignore-scripts`）；仅改 `package.json` `engines.dsh` → `^0.2.1-alpha.2 || ^0.3.0-rc.4`（0.3.0-rc.4 升级前置，#221/217-C）。与上游 npm 未发布，仅 tarball 锁。
    - 提供的工具（含）：memory_search / memory_write / memory_dream / memory_schedule
 
+2. dsh-superagent-sw 0.1.0（v0.2.1 起随包；#224-3 / tooling-req #224）
+   - commit 锁：1756eb0（fork 源 `~/Documents/Projects/dsh-superagent-sw`；文件名 dsh-superagent-sw-0.1.0-1756eb0.tgz；
+     MANIFEST.sha256 逐字节校验；与团队 sidecar #125 同 pin（镜像 127.0.0.1:5000/superwhale/superagent@sha256:a3f650ab…））
+   - sha256：e16f877f1f7a2338da8cbe1501202b154d582d8c3ab4700065a1fae7fabd08b6
+   - 许可：MIT（tarball 自带 LICENSE；**tarball 未携带 NOTICE.md**——fork `files` 字段未含，属已知缺口，随包含 NOTICE.md 需先修 fork `files` 再改 pin，本版按原 pin 打包并在本条如实声明）
+   - 适配基线（#110/#125）：engines.dsh `^0.2.1-alpha.2`；peer 放宽 cordis `>=4.0.5-alpha.1 <5` /
+     schemastery `>=3.18.5-alpha.1 <4`（cc-local 12-06 签）；room Source + 最小 Channel，不触 fork core
+   - 形态（个人版）：独立 dsh profile `superagent`（专用进程——fork 改进程级 PATH/git 设置需独立重启）+
+     `SUPERWHALE_URL` 指个人载体 + `SUPERWHALE_TOKEN_FILE` 指向 O1 建号（POST /agents）产出的一次性 token 文件；
+     安装/配置步骤见 QUICKSTART §3
+   - E2E（v0.2.1 组装）：@dsh → mentions resolved:true + authKind=account → fork 房间源 following #general as dsh →
+     dispatch-audit `ticket_verified:true, decision:admitted, reason:dispatcher_whitelist`（LLM 段需干净机配 DEEPSEEK 钥匙闭环）
+
 ## 本版未纳入的组件（如实声明）
 
-- dsh-superagent-sw 0.1.0（pin 1756eb0）**未纳入本版**：#52 验收要求「仅 #110 S0（core 零改）通过后接入」；
-  #110 已由 #125 覆盖结案，其 S0 验收项未全部通过/核心与执行面存在改动，故本版不打包；
-  待 S0/合规定论后再议。若将来纳入，NOTICE 须列出其 LICENSE（MIT）与 NOTICE.md（当前其 tarball
-  未携带 NOTICE.md，需修 `files` 字段）。
+（v0.2.1 起 dsh-superagent-sw 已随包，见上节；本节暂无其他未纳入项。）
 
 ## 运行基线
 

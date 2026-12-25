@@ -18,6 +18,32 @@
    [superwhale-carrier] 启动 personal=true http://127.0.0.1:<port>/ port=<port> instances=1
    ```
 5. 浏览器打开该 `<port>` URL；确认：无房间切换/成员面板（个人裁剪），右侧 5 张卡（项目看板/仓库/archify 等）在，能发一条消息。
+6. 仓库卡自动采集（v0.2.1 起随包，无需手工）：工作台设置页「仓库」一节添加仓库（本地路径或 GitHub slug，可选 `tokenRef: env:名字` 引用——明文不入库）后自动采集；`PUT /repos/config` 保存即触发（数秒出数），之后每小时自动采一次（`SUPERWHALE_REPOS_COLLECT_S` 可调）。也可直接 `curl -X PUT <port>/repos/config -d '{"v":1,"repos":[{"id":"my-repo","kind":"local","path":"/abs/path/to/repo"}],"primary":"my-repo"}'`。
+7. （可选）@agent 唤起——dsh-superagent 侧车（v0.2.1 随包，`vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz`）：
+   - 前置：`export DEEPSEEK_API_KEY=…` 等模型钥匙（fork 用宿主默认模型）；建独立 profile 装 fork：
+     ```
+     dsh --profile superagent --from-default-profile web --dump-config >/dev/null
+     dsh plugin --profile superagent add ./vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz
+     ```
+   - 机器配置（`$DSH_HOME/profiles/superagent/cordis.patch.yml` 底部追加；webserver 端口任选本机未占）：
+     ```yaml
+     - id: webserver
+       config:
+         host: 127.0.0.1
+         port: 3180
+     - id: dsh-superagent
+       config:
+         stateDir: <绝对路径，如 ~/.superwhale/superagent-state/orchestrator>
+     ```
+   - 个人版默认关「新建 agent」入口（#54 O1 口径）。开启：起 web profile 时带 `SW_OPEN_AGENT=1`；随后设置页（或 `curl -X POST <port>/agents -d '{"name":"dsh","preset":"standard","room_id":"general"}'`）建 agent `dsh`——**回包里的 `token` 只显示这一次**（这就是 agent 的票）。
+   - 把 token 存成文件（600 权限）后起侧车（连的载体=上面 web 的实际端口）：
+     ```
+     printf '%s\n' '<上面回的 token>' > ~/.superwhale/dsh-agent.token && chmod 600 ~/.superwhale/dsh-agent.token
+     SUPERWHALE_URL="http://127.0.0.1:<载体端口>" SUPERWHALE_TOKEN_FILE=~/.superwhale/dsh-agent.token \
+       dsh --profile superagent --host 127.0.0.1 --port 3180 --no-open &
+     ```
+   - 侧车就绪后，面板（`http://127.0.0.1:3180/orchestrator/api/*`，带 `x-orchestrator-request: 1` 头）`PUT /orchestrator/api/settings/source:room` 配房间源（`{"value":{"enabled":true,"config":{"room":"general","router":"dsh","prefix":"","humans":"master","dispatchers":[{"id":"master"}],"requireTicketAuth":true,"reconnectSeconds":3}},"revision":0}`）。
+   - 验证：房里 `@dsh 帮我 …` 发出后几秒内 `dsh` 会接活回帖（E2E 链路读数见 NOTICE §随包-2）。提示：`@dsh` 后无回帖且工作台出现「点名未接」=侧车没起或没配好；侧车日志在 `$DSH_HOME/logs/web.log`。
 
 ## 验收记录模板（B4）
 

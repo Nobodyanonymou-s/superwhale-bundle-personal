@@ -23,7 +23,7 @@ TGZ="$PACK/superwhale-bundle-personal-${VERSION}.tgz"
 [ -f "$TGZ" ] && ok "1.2 tarball 存在 $TGZ" 1 || ok "1.2 tarball 存在 $TGZ" 0
 eq "1.3 tarball 无 prepare 脚本（package.json scripts 无 prepare）" "$(node -e "const p=require('./package.json'); process.stdout.write(p.scripts&&p.scripts.prepare?'has':'none')")" none
 TARLIST="$OUT/tar-list.txt"; tar -tzf "$TGZ" > "$TARLIST" 2>/dev/null || true
-for f in package/package.json package/lib/index.js package/cordis.patch.yml package/carrier/chat.mjs package/carrier/workbench.html package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz package/LICENSE package/NOTICE package/MANIFEST.sha256; do
+for f in package/package.json package/lib/index.js package/cordis.patch.yml package/carrier/chat.mjs package/carrier/repos-collect.mjs package/carrier/workbench.html package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz package/vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz package/LICENSE package/NOTICE package/MANIFEST.sha256; do
   if grep -qx "$f" "$TARLIST"; then ok "1.4 tarball 含 $f" 1; else ok "1.4 tarball 含 $f" 0; fi
 done
 MAN="$OUT/manifest.txt"; if sha256sum -c MANIFEST.sha256 >"$MAN" 2>&1; then ok "1.5 MANIFEST.sha256 逐字节校验（reme-lite vendor）" 1; else ok "1.5 MANIFEST.sha256 逐字节校验" 0 "$(cat "$MAN")"; fi
@@ -110,7 +110,10 @@ eq "3.0 容器起 web profile rc=0" "$rc" 0
 CPORT=$(sed -n 's/^CPORT=//p' "$OUT/boot.out" | head -1)
 [ -n "$CPORT" ] && ok "3.1 载体 port=0 自报实际端口（CPORT=$CPORT）" 1 || ok "3.1 载体 port=0 自报端口" 0 "$(tail -10 "$OUT/boot.out")"
 eq "3.2 载体实例恰 1（instances=1 / 启动行恰 1）" "$(sed -n 's/^CARRIER_LINES=//p' "$OUT/boot.out" | head -1)" 1
-eq "3.3 认证自建/personal 形态：features personal=true auth=false" "$(sed -n 's/^FEATURES=//p' "$OUT/boot.out" | head -1)" '{"personal":true,"auth":false,"user":"master"}'
+# 3.3（v0.2.1 批内期望更新，dsh 10476 裁定）：0.2.0 口径三键 {"personal":true,"auth":false,"user":"master"} 被 #54 O1 八键
+#     取代（#224-2：canCreateAgent 个人=OPEN_AGENT、默认关全 false 形态；agentPresets 白名单仅在 SW_OPEN_AGENT=1 时非空）。
+#     改前断言：FEATURES == '{"personal":true,"auth":false,"user":"master"}'（verify-release @v0.2.0 e4dbf70 原行）
+eq "3.3 认证自建/personal 形态：features 八键（0.2.1 口径；0.2.0 三键断言随 #224 刷新必红、dsh 10476 批内取代）" "$(sed -n 's/^FEATURES=//p' "$OUT/boot.out" | head -1)" '{"personal":true,"auth":false,"user":"master","openAgent":false,"openApi":false,"openCard":false,"canCreateAgent":false,"agentPresets":[]}'
 eq "3.4 personal 裁剪：/accounts 403（admin 门既有，B1 §E 口径）" "$(sed -n 's/^ACCOUNTS=//p' "$OUT/boot.out" | head -1)" 403
 eq "3.5 personal 裁剪：/rooms/general/members 404" "$(sed -n 's/^MEMBERS=//p' "$OUT/boot.out" | head -1)" 404
 eq "3.6 个人版发消息 201 且可读回" "$(sed -n 's/^POSTMSG=//p' "$OUT/boot.out" | head -1)" 201
