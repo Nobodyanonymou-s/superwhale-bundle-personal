@@ -211,8 +211,9 @@ const lookupTok = (tok) => {
 // ── #182 router Phase 1 受限写票（scoped 票，服务端强制）──
 //   同账号多票/多 scope（#188 方案 A）：票主名仍= accounts.name（router），auth_by/updated_by 仍为 router；
 //   本表只存哈希（token UNIQUE），明文签发时回显一次；撤权=本行 revoked=1（行不删，票即 401 revoked；不影响 accounts 里的现有 router 票）。
-//   scope 白名单目前仅 router-l2（方法+路径+字段三重 allowlist：PUT general/router-* 对象 + PATCH tooling-req 卡 status/tags）。
-const SCOPED_SCOPES = new Set(['router-l2'])
+//   scope 白名单：router-l2（方法+路径+字段三重 allowlist：PUT general/router-* 对象 + PATCH tooling-req 卡 status/tags）；
+//   #54 O2/O3 新增 open-api（/open/v1 单房消息读/写 + 审计查询仅 admin 账号）、open-card（/open/v1 卡片 PUT）——只走开放面路由，其余路由 403。
+const SCOPED_SCOPES = new Set(['router-l2', 'open-api', 'open-card'])
 const ROUTER_L2_OBJECT_KEY = /^router-[a-z0-9][a-z0-9._-]{0,120}$/
 const ROUTER_L2_MAX_OBJECT_BYTES = 262144
 db.exec(`CREATE TABLE IF NOT EXISTS account_scoped_tokens(
@@ -240,6 +241,313 @@ const scopedAudit = (req, entry) => {
 const lookupScopedTok = (tok) => {
   const h = tokHash(tok)
   return db.prepare('SELECT id, name, scope, revoked, revoked_at, revoked_by FROM account_scoped_tokens WHERE token=?').get(h)
+}
+
+// ── #54（tooling-req #54）三处开放面：O1 新建 agent / O2 开放接口 / O3 自制卡片 ──
+//   共同口径（O0 r5 §0.3）：三面各一进程启动期开关（=== '1'，缺省关）；关态新路由 404 + /features 布尔 false；
+//   开态顺序=鉴权→限流→业务→审计；审计 append-only 表 open_audit（字段固定；绝不落 token 原文/Authorization 头/请求 body/卡片原文）；
+//   写面业务变更与 decision=allow 审计行同一 DB 事务（失败整滚 + 独立失败审计行；审计写失败 fail-closed 503）。
+const OPEN_AGENT = process.env.SW_OPEN_AGENT === '1'
+const OPEN_API = process.env.SW_OPEN_API === '1'
+const OPEN_CARD = process.env.SW_OPEN_CARD === '1'
+const OPEN_AGENT_CREATORS = new Set(String(process.env.SW_OPEN_AGENT_CREATORS || '').split(',').map(s => s.trim()).filter(Boolean))
+const OPEN_AGENT_PRESET_RE = /^[a-z0-9][a-z0-9-]*$/   // 官方 PRESET_ID（dsh 0.2.2 dsh-agent-preset；O0 r5）
+const OPEN_AGENT_PRESETS = new Set(String(process.env.SW_OPEN_AGENT_PRESETS || 'standard,ptc,minimal,cordis').split(',').map(s => s.trim()).filter(p => p && OPEN_AGENT_PRESET_RE.test(p)))
+const OPEN_AGENT_NAME_RE = /^[a-z][a-z0-9-]{1,31}$/
+const OPEN_CARD_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+const OPEN_CARD_MAX_BYTES = 64 * 1024
+const openNum = (k, dft) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : dft }
+const OPEN_AGENT_RPM = openNum('SW_OPEN_AGENT_RPM', 10)
+const OPEN_API_RPM = openNum('SW_OPEN_API_RPM', 60)
+const OPEN_AUTH_RPM = openNum('SW_OPEN_AUTH_RPM', 60)
+const OPEN_CARD_RPM = openNum('SW_OPEN_CARD_RPM', 30)
+const OPEN_CARD_MAX_PER_ROOM = Math.floor(openNum('SW_OPEN_CARD_MAX_PER_ROOM', 20))
+db.exec(`CREATE TABLE IF NOT EXISTS open_audit(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL, who TEXT, token_id TEXT, scope TEXT, action TEXT NOT NULL,
+  target TEXT, method TEXT, path TEXT, decision TEXT NOT NULL,
+  http_status INTEGER, reason TEXT, fields_hash TEXT, req_id TEXT, auth_by TEXT
+)`)   // append-only 审计表（字段固定，O0 §0.3）
+let openAuditSeq = 0
+const openAuditTry = (row) => {
+  try {
+    const reqId = `${Date.now()}#${process.pid}#${++openAuditSeq}`
+    db.prepare(`INSERT INTO open_audit(ts,who,token_id,scope,action,target,method,path,decision,http_status,reason,fields_hash,req_id,auth_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(now(), row.who ?? null, row.token_id ?? null, row.scope ?? null, row.action,
+      row.target ?? null, row.method ?? null, row.path ?? null, row.decision, row.http_status ?? null, row.reason ?? null,
+      row.fields_hash ?? null, reqId, row.auth_by ?? null)
+    return true
+  } catch (e) { console.error('[carrier-chat] open_audit 写入失败：', e?.message || e); return false }
+}
+// 进程内令牌桶（key 只用 token sha256 或 remote addr，无原始 token 入内存键；重启清零=威胁模型残余项）；
+// 容量=rpm（允许 rpm 突发），恢复 rpm/60 每秒；超限 429 + Retry-After（秒，ceil）。
+const openBuckets = new Map()
+const openTake = (key, rpm) => {
+  const cap = rpm, rate = rpm / 60, t = Date.now()
+  let b = openBuckets.get(key)
+  if (!b) { b = { tokens: cap, at: t }; openBuckets.set(key, b) }
+  const el = (t - b.at) / 1000
+  if (el > 0) { b.tokens = Math.min(cap, b.tokens + el * rate); b.at = t }
+  if (b.tokens >= 1) { b.tokens -= 1; return { ok: true, retryAfter: 0 } }
+  return { ok: false, retryAfter: Math.max(1, Math.ceil((1 - b.tokens) / rate)) }
+}
+const openJsonH = (res, code, body, headers) => {
+  if (res.headersSent) { try { res.end() } catch { /* closed */ } return }
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', ...(headers || {}) })
+  res.end(JSON.stringify(body))
+}
+// 开放面 Bearer 解析（账本票优先，其次账户 scoped 票；四因 401 missing|unknown|revoked|expired 与既有口径同）
+const openResolveCaller = (req) => {
+  const auth = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim()
+  if (!auth) return { ok: false, reason: 'missing', token_id: null, who: 'anonymous', scope: null }
+  const hash = tokHash(auth)
+  const token_id = hash.slice(0, 12)   // 只留哈希前 12 位
+  const acct = lookupTok(auth)
+  if (acct) {
+    if (acct.revoked) return { ok: false, reason: 'revoked', who: acct.name, token_id, scope: null, hash }
+    if (acct.expires_at && acct.expires_at <= now()) return { ok: false, reason: 'expired', who: acct.name, token_id, scope: null, hash }
+    return { ok: true, who: acct.name, role: acct.role, scope: null, token_id, hash, auth_by: acct.name }
+  }
+  const sc = lookupScopedTok(auth)
+  if (sc) {
+    const base = db.prepare('SELECT name, role, revoked, expires_at FROM accounts WHERE name=?').get(sc.name)
+    if (sc.revoked) return { ok: false, reason: 'revoked', who: sc.name, token_id, scope: sc.scope, hash }
+    if (!base || base.revoked) return { ok: false, reason: 'revoked', who: sc.name, token_id, scope: sc.scope, hash }
+    if (base.expires_at && base.expires_at <= now()) return { ok: false, reason: 'expired', who: sc.name, token_id, scope: sc.scope, hash }
+    return { ok: true, who: sc.name, role: base.role, scope: sc.scope, token_id, hash, auth_by: sc.name }
+  }
+  return { ok: false, reason: 'unknown', who: 'anonymous', token_id, scope: null, hash }
+}
+const openScopedOk = (caller, scope) => caller.scope === null || caller.scope === scope
+const openMemberOk = (roomId, caller) => !!db.prepare('SELECT 1 FROM members WHERE room_id=? AND name=?').get(roomId, caller.who) || caller.role === 'admin'
+const openFieldsHash = (body) => { try { return createHash('sha256').update(JSON.stringify(body ?? null)).digest('hex') } catch { return null } }
+const openTx = (fn) => {   // 事务外壳：fn 内任一步抛错整滚；返回 { ok, value } | { ok:false, error }
+  db.exec('BEGIN IMMEDIATE')
+  try { const value = fn(); db.exec('COMMIT'); return { ok: true, value } }
+  catch (e) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } return { ok: false, error: e } }
+}
+
+// 开放面中枢：routes() 首段调用（/agents 与 /open/v1/*；server 段已把这些路径从通用 Bearer 401 闸让出）。
+// 路由表（O0 r5）：POST /agents（SW_OPEN_AGENT）；GET/POST /open/v1/rooms/:room/messages + GET /open/v1/audit（SW_OPEN_API）；
+// PUT /open/v1/rooms/:room/cards/:slug（SW_OPEN_CARD）。关态 404（先于鉴权，不写审计）。
+const openSurface = async (req, res, url, pathname, q) => {
+  const method = req.method
+  const isAgents = pathname === '/agents'
+  const cardM = pathname.match(/^\/open\/v1\/rooms\/([a-z0-9-]+)\/cards\/([A-Za-z0-9._:-]{1,128})$/)
+  const msgM = pathname.match(/^\/open\/v1\/rooms\/([a-z0-9-]+)\/messages$/)
+  const isAudit = pathname === '/open/v1/audit'
+  const enabled = isAgents ? OPEN_AGENT : (msgM || isAudit) ? OPEN_API : cardM ? OPEN_CARD : false
+  if (!enabled) return json(res, 404, { error: 'not found' })
+  const action = isAgents ? 'agent.create' : msgM ? (method === 'POST' ? 'message.post' : method === 'GET' ? 'message.read' : 'message.other')
+    : cardM ? 'card.put' : isAudit ? 'audit.read' : 'open.other'
+  const target = isAgents ? null : msgM ? `${msgM[1]}/messages` : cardM ? `${cardM[1]}/${cardM[2]}` : isAudit ? 'open_audit' : null
+  const deny = (status, error, reason, caller, headers, extraBody) => {
+    const row = { action, target, method, path: pathname, who: caller?.who ?? 'anonymous', token_id: caller?.token_id ?? null,
+      scope: caller?.scope ?? null, decision: 'deny', reason: reason ?? null, http_status: status, auth_by: caller?.who && caller.who !== 'anonymous' ? caller.who : null }
+    if (!openAuditTry(row)) return json(res, 503, { error: 'audit write failed（fail-closed）' })
+    return openJsonH(res, status, { error, ...(reason ? { reason } : {}), ...(extraBody || {}) }, headers)
+  }
+  const allow = (status, caller, fieldsHash, tgt) => openAuditTry({ action, target: tgt ?? target, method, path: pathname, who: caller.who,
+    token_id: caller.token_id ?? null, scope: caller.scope ?? null, decision: 'allow', reason: 'ok', http_status: status,
+    fields_hash: fieldsHash ?? null, auth_by: caller.who })
+
+  // 鉴权（401 四因；未认证/坏票走 per-IP 令牌桶防枚举，超限 429）
+  const caller = openResolveCaller(req)
+  if (!caller.ok) {
+    const ip = String(req.socket?.remoteAddress || '?')
+    const b = openTake('ip:' + ip, OPEN_AUTH_RPM)
+    if (!b.ok) return deny(429, 'rate_limit', 'rate_limit', caller, { 'Retry-After': String(b.retryAfter) },
+      { limit: OPEN_AUTH_RPM, window_s: 60, retry_after_s: b.retryAfter })
+    return deny(401, 'unauthorized（Bearer <成员 token>）', caller.reason, caller)
+  }
+
+  // ── O1: POST /agents ──
+  if (isAgents) {
+    if (method !== 'POST') return deny(405, 'method not allowed', 'method_not_allowed', caller)
+    if (caller.scope || !(caller.role === 'admin' || OPEN_AGENT_CREATORS.has(caller.who)))
+      return deny(403, '仅 admin 或 SW_OPEN_AGENT_CREATORS 授权者（普通成员/scoped 票）可建 agent', 'not_authorized', caller)
+    const b = openTake('tok:agent:' + caller.hash, OPEN_AGENT_RPM)
+    if (!b.ok) return deny(429, 'rate_limit', 'rate_limit', caller, { 'Retry-After': String(b.retryAfter) },
+      { limit: OPEN_AGENT_RPM, window_s: 60, retry_after_s: b.retryAfter })
+    const body = await readBody(req, res)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return deny(400, '请求体须为 JSON 对象', 'bad_body', caller)
+    const extra = Object.keys(body).filter(k => !['name', 'preset', 'room_id', 'new_room'].includes(k))
+    if (extra.length) return deny(400, `不允许多余字段: ${extra.join(',')}`, 'field_not_allowed', caller)
+    const name = typeof body.name === 'string' ? body.name : ''
+    if (!OPEN_AGENT_NAME_RE.test(name)) return deny(400, 'name 须小写 slug ^[a-z][a-z0-9-]{1,31}$', 'bad_name', caller)
+    const preset = typeof body.preset === 'string' ? body.preset : ''
+    if (!OPEN_AGENT_PRESET_RE.test(preset) || !OPEN_AGENT_PRESETS.has(preset))
+      return deny(400, `preset 不合法（须官方 PRESET_ID 且 ∈ SW_OPEN_AGENT_PRESETS 白名单: ${[...OPEN_AGENT_PRESETS].join(',')}）`, 'preset_not_allowed', caller)
+    const hasRoom = body.room_id !== undefined && body.room_id !== null && body.room_id !== ''
+    const hasNew = body.new_room !== undefined && body.new_room !== null
+    if (hasRoom === hasNew) return deny(400, 'room_id 与 new_room 须恰给一个', 'room_choice_invalid', caller)
+    const fields_hash = openFieldsHash(body)
+    const at = now()
+    const tok = newTok()
+    let roomId = ''
+    if (hasRoom) {
+      roomId = String(body.room_id)
+      if (!SLUG_RE.test(roomId)) return deny(400, 'room_id 须 slug ^[a-z0-9][a-z0-9-]{0,63}$', 'bad_room_id', caller)
+      if (!db.prepare('SELECT 1 FROM rooms WHERE id=?').get(roomId)) return deny(404, `房间不存在: ${roomId}`, 'room_not_found', caller)
+    } else {
+      const nr = body.new_room
+      if (typeof nr !== 'object' || Array.isArray(nr)) return deny(400, 'new_room 须为 {id,title}', 'bad_new_room', caller)
+      const nExtra = Object.keys(nr).filter(k => !['id', 'title'].includes(k))
+      if (nExtra.length) return deny(400, `new_room 不允许多余字段: ${nExtra.join(',')}`, 'field_not_allowed', caller)
+      roomId = typeof nr.id === 'string' ? nr.id : ''
+      if (!SLUG_RE.test(roomId)) return deny(400, 'new_room.id 须 slug ^[a-z0-9][a-z0-9-]{0,63}$', 'bad_room_id', caller)
+      if (nr.title !== undefined && typeof nr.title !== 'string') return deny(400, 'new_room.title 须为字符串', 'bad_new_room', caller)
+    }
+    if (db.prepare('SELECT 1 FROM accounts WHERE name=?').get(name)) return deny(409, `账号名已占用: ${name}`, 'name_taken', caller)
+    if (hasNew && db.prepare('SELECT 1 FROM rooms WHERE id=?').get(roomId)) return deny(409, `房间已存在: ${roomId}`, 'room_exists', caller)
+    const tx = openTx(() => {
+      if (hasNew) {
+        const title = String(body.new_room.title ?? roomId)
+        db.prepare('INSERT INTO rooms(id, name, topic, created_at) VALUES(?,?,?,?)').run(roomId, title, '', at)
+        db.prepare('INSERT OR IGNORE INTO members(room_id, name, joined_at) VALUES(?,?,?)').run(roomId, caller.who, at)   // 建房者入册（同 POST /rooms）
+      }
+      db.prepare('INSERT INTO accounts(name, token, role, created_at, created_by) VALUES(?,?,?,?,?)').run(name, tokHash(tok), 'member', at, caller.who)
+      db.prepare('INSERT OR IGNORE INTO members(room_id, name, joined_at) VALUES(?,?,?)').run(roomId, name, at)
+      if (!allow(201, caller, fields_hash, `agent:${name}/room:${roomId}`)) throw new Error('open_audit allow insert failed')
+    })
+    if (!tx.ok) {
+      const wrote = openAuditTry({ action, target: `agent:${name}/room:${roomId}`, method, path: pathname, who: caller.who, token_id: caller.token_id,
+        scope: null, decision: 'deny', reason: 'tx_or_audit_failed', http_status: 503, fields_hash, auth_by: caller.who })
+      return json(res, wrote ? 503 : 503, { error: 'create agent failed（fail-closed；事务已整滚）', reason: 'tx_or_audit_failed' })
+    }
+    return json(res, 201, { ok: true, agent: { name, preset, room_id: roomId, role: 'member' }, token: tok })
+  }
+
+  // ── O2: /open/v1 单房消息读/写 + 审计查询 ──
+  if (msgM) {
+    const roomId = msgM[1]
+    if (method !== 'POST' && method !== 'GET') return deny(405, 'method not allowed', 'method_not_allowed', caller)
+    if (!openScopedOk(caller, 'open-api')) return deny(403, `scope 不符（需 open-api，当前 ${caller.scope}）`, 'scope_not_allowed', caller)
+    const b = openTake('tok:api:' + caller.hash, OPEN_API_RPM)
+    if (!b.ok) return deny(429, 'rate_limit', 'rate_limit', caller, { 'Retry-After': String(b.retryAfter) },
+      { limit: OPEN_API_RPM, window_s: 60, retry_after_s: b.retryAfter })
+    if (!db.prepare('SELECT 1 FROM rooms WHERE id=?').get(roomId)) return deny(404, `房间不存在: ${roomId}`, 'room_not_found', caller)
+    if (!openMemberOk(roomId, caller)) return deny(403, `账号 "${caller.who}" 不是房间成员: ${roomId}`, 'not_member', caller)
+    if (method === 'GET') {
+      const present = (k) => q.get(k) !== null
+      const badNum = ['since', 'before_seq', 'limit'].filter(k => present(k) && !Number.isFinite(Number(q.get(k))))
+      if (badNum.length) return deny(400, `参数不合法（数字: ${badNum.join(',')}）`, 'bad_param', caller)
+      if (present('order') && q.get('order') !== 'asc' && q.get('order') !== 'desc') return deny(400, 'order 须 asc|desc', 'bad_param', caller)
+      const limit = Math.min(Math.max(present('limit') ? Number(q.get('limit')) : 50, 1), 500)
+      const since = present('since') ? Number(q.get('since')) : 0   // 缺省 since=0 / order=asc / limit=50 ⇒ 最早一段升序（同既有载体口径）
+      const beforeSeq = present('before_seq') ? Number(q.get('before_seq')) : null
+      const order = q.get('order') === 'desc' ? 'DESC' : 'ASC'
+      const where = ['room_id=?', 'seq>?'], args = [roomId, since]
+      if (beforeSeq !== null) { where.push('seq<=?'); args.push(beforeSeq) }
+      const pagingBack = beforeSeq !== null
+      const rows = db.prepare(`SELECT id, seq, sender, text, mentions, created_at, auth_by, auth_kind FROM messages WHERE ${where.join(' AND ')} ORDER BY seq ${pagingBack ? 'DESC' : order} LIMIT ?`)
+        .all(...args, pagingBack ? limit + 1 : limit)
+      let nextBefore = null
+      if (pagingBack) {
+        if (rows.length > limit) { rows.pop(); nextBefore = rows[rows.length - 1].seq - 1 }
+      } else if (rows.length) {
+        const minSeq = order === 'DESC' ? rows[rows.length - 1].seq : rows[0].seq
+        if (db.prepare(`SELECT 1 AS x FROM messages WHERE ${where.join(' AND ')} AND seq<? LIMIT 1`).get(...args, minSeq)) nextBefore = minSeq - 1
+      }
+      if (pagingBack && order === 'ASC') rows.reverse()
+      const messages = rows.map(r => ({ ...r, mentions: JSON.parse(r.mentions), auth_by: r.auth_by ?? null, auth_kind: r.auth_kind ?? null }))
+      if (!allow(200, caller, null)) return json(res, 503, { error: 'audit write failed（fail-closed）' })
+      return json(res, 200, { room: roomId, messages, next_before: nextBefore })
+    }
+    // POST 发消息：sender 强制 = 票绑定账号（请求体不得覆盖 sender）；仅收 { text } 字段
+    const body = await readBody(req, res)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return deny(400, '请求体须为 JSON 对象', 'bad_body', caller)
+    if (Object.prototype.hasOwnProperty.call(body, 'sender') && String(body.sender) !== caller.who)
+      return deny(403, 'sender 由票决定，请求体不得覆盖', 'sender_override', caller)
+    const extra = Object.keys(body).filter(k => !['text'].includes(k))
+    if (extra.length) return deny(403, `字段越权（仅允许 text）: ${extra.join(',')}`, 'field_not_allowed', caller)
+    if (typeof body.text !== 'string' || !body.text) return deny(400, '缺 text（非空字符串）', 'bad_text', caller)
+    const text = resolveAttAnchors(roomId, body.text)
+    if (isAnnounce(text) && !ANNOUNCE_ROLES.has(caller.role)) return deny(403, '公告仅 admin/ops 可发（[公告] 前缀，服务端判）', 'announce_denied', caller)
+    const fields_hash = openFieldsHash(body)
+    let msg = null, errStatus = 0, errReason = ''
+    const tx = openTx(() => {
+      const r = appendMessage(roomId, caller.who, text, { inTx: true, authBy: caller.who, authKind: 'account' })
+      if (r.err) { errStatus = r.err; errReason = 'append_failed'; throw new Error(r.message || 'append failed') }
+      msg = r.msg
+      if (!allow(201, caller, fields_hash)) throw new Error('open_audit allow insert failed')
+    })
+    if (!tx.ok) {
+      const wrote = openAuditTry({ action, target, method, path: pathname, who: caller.who, token_id: caller.token_id, scope: caller.scope ?? null,
+        decision: 'deny', reason: errReason || 'tx_or_audit_failed', http_status: errStatus && errStatus < 500 ? errStatus : 503, fields_hash, auth_by: caller.who })
+      if (errStatus) return json(res, errStatus, { error: String(tx.error?.message || 'append failed'), reason: errReason })
+      return json(res, 503, { error: 'message post failed（fail-closed；事务已整滚）', reason: 'tx_or_audit_failed' })
+    }
+    noteMessageWrite(req, roomId, caller.who, text, msg.seq)   // #133 观测（与既有写路径同口径）
+    roomEmit(roomId, msg)   // 唯一写路径=唯一发射点（同 appendMessage 的 COMMIT 后发射）
+    return json(res, 201, msg)
+  }
+  if (isAudit) {
+    if (method !== 'GET') return deny(405, 'method not allowed', 'method_not_allowed', caller)
+    if (caller.scope || caller.role !== 'admin') return deny(403, '开放面审计查询仅 admin 账号（scoped 票不可）', 'audit_admin_only', caller)
+    const b = openTake('tok:api:' + caller.hash, OPEN_API_RPM)
+    if (!b.ok) return deny(429, 'rate_limit', 'rate_limit', caller, { 'Retry-After': String(b.retryAfter) },
+      { limit: OPEN_API_RPM, window_s: 60, retry_after_s: b.retryAfter })
+    const badNum = ['limit', 'before_id'].filter(k => q.get(k) !== null && !Number.isFinite(Number(q.get(k))))
+    if (badNum.length) return deny(400, `参数不合法（数字: ${badNum.join(',')}）`, 'bad_param', caller)
+    const limit = Math.min(Math.max(q.get('limit') !== null ? Number(q.get('limit')) : 50, 1), 500)
+    const beforeId = q.get('before_id') !== null ? Number(q.get('before_id')) : null
+    const rows = beforeId !== null
+      ? db.prepare(`SELECT id, ts, who, token_id, scope, action, target, method, path, decision, http_status, reason, fields_hash, req_id, auth_by FROM open_audit WHERE id<? ORDER BY id DESC LIMIT ?`).all(beforeId, limit)
+      : db.prepare(`SELECT id, ts, who, token_id, scope, action, target, method, path, decision, http_status, reason, fields_hash, req_id, auth_by FROM open_audit ORDER BY id DESC LIMIT ?`).all(limit)
+    if (!allow(200, caller, null)) return json(res, 503, { error: 'audit write failed（fail-closed）' })
+    return json(res, 200, { audit: rows })
+  }
+
+  // ── O3: PUT /open/v1/rooms/:room/cards/:slug ──
+  if (cardM) {
+    const roomId = cardM[1], slug = cardM[2]
+    if (method !== 'PUT') return deny(405, 'method not allowed', 'method_not_allowed', caller)
+    if (!openScopedOk(caller, 'open-card')) return deny(403, `scope 不符（需 open-card，当前 ${caller.scope}）`, 'scope_not_allowed', caller)
+    const b = openTake('tok:card:' + caller.hash, OPEN_CARD_RPM)
+    if (!b.ok) return deny(429, 'rate_limit', 'rate_limit', caller, { 'Retry-After': String(b.retryAfter) },
+      { limit: OPEN_CARD_RPM, window_s: 60, retry_after_s: b.retryAfter })
+    if (!db.prepare('SELECT 1 FROM rooms WHERE id=?').get(roomId)) return deny(404, `房间不存在: ${roomId}`, 'room_not_found', caller)
+    if (!openMemberOk(roomId, caller)) return deny(403, `账号 "${caller.who}" 不是房间成员: ${roomId}`, 'not_member', caller)
+    if (!OPEN_CARD_SLUG_RE.test(slug)) return deny(400, 'slug 须小写 kebab ^[a-z0-9][a-z0-9-]{0,63}$', 'bad_slug', caller)
+    const body = await readBody(req, res)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return deny(400, '请求体须为 JSON 对象', 'bad_body', caller)
+    const extra = Object.keys(body).filter(k => !['schema', 'slug', 'title', 'body_md', 'permissions'].includes(k))
+    if (extra.length) return deny(400, `不允许多余字段: ${extra.join(',')}`, 'field_not_allowed', caller)
+    if (body.schema !== 1) return deny(400, 'schema 须为 1', 'bad_schema', caller)
+    if (body.slug !== slug) return deny(400, 'body.slug 须与路径 slug 一致', 'slug_mismatch', caller)
+    if (typeof body.title !== 'string' || !body.title.trim() || body.title.length > 200) return deny(400, 'title 须非空字符串（≤200 字符）', 'bad_title', caller)
+    if (typeof body.body_md !== 'string') return deny(400, 'body_md 须为字符串', 'bad_body_md', caller)
+    if (!Array.isArray(body.permissions) || body.permissions.length !== 0)
+      return deny(400, 'permissions 仅允许空数组（render-only；任何脚本/网络/存储/剪贴板等声明一律拒绝）', 'permissions_forbidden', caller)
+    const content = JSON.stringify({ schema: 1, slug, title: body.title, body_md: body.body_md, permissions: [] })
+    if (Buffer.byteLength(content, 'utf8') > OPEN_CARD_MAX_BYTES)
+      return deny(400, `卡片超上限（≤${OPEN_CARD_MAX_BYTES} 字节）`, 'card_too_large', caller)
+    const key = `card:${slug}`
+    const exists = !!db.prepare('SELECT 1 FROM objects WHERE room_id=? AND key=?').get(roomId, key)
+    if (!exists) {
+      const nCards = db.prepare("SELECT COUNT(*) AS n FROM objects WHERE room_id=? AND key LIKE 'card:%'").get(roomId).n
+      if (nCards >= OPEN_CARD_MAX_PER_ROOM) return deny(409, `每房卡片上限 ${OPEN_CARD_MAX_PER_ROOM}（当前 ${nCards}）`, 'card_limit', caller)
+    }
+    const at = now()
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    const fields_hash = openFieldsHash(body)
+    const tx = openTx(() => {
+      db.prepare(`INSERT INTO objects(room_id, key, content, updated_at, updated_by, repo_path, sha256, supersedes, claimed_by) VALUES(?,?,?,?,?,?,?,?,?)
+                  ON CONFLICT(room_id, key) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at, updated_by=excluded.updated_by,
+                  repo_path=excluded.repo_path, sha256=excluded.sha256, supersedes=excluded.supersedes, claimed_by=excluded.claimed_by`)
+        .run(roomId, key, content, at, caller.who, null, sha256, null, null)
+      if (!allow(200, caller, fields_hash)) throw new Error('open_audit allow insert failed')
+    })
+    if (!tx.ok) {
+      openAuditTry({ action, target, method, path: pathname, who: caller.who, token_id: caller.token_id, scope: caller.scope ?? null,
+        decision: 'deny', reason: 'tx_or_audit_failed', http_status: 503, fields_hash, auth_by: caller.who })
+      return json(res, 503, { error: 'card put failed（fail-closed；事务已整滚）', reason: 'tx_or_audit_failed' })
+    }
+    return json(res, 200, { ok: true, room: roomId, slug, key, updated_at: at, updated_by: caller.who, sha256, bytes: Buffer.byteLength(content, 'utf8') })
+  }
+
+  return json(res, 404, { error: 'not found' })
 }
 
 // #72 二期（窗 D，2026-11-30）：SERVICE 票身份留痕——与 MCP 的 mcp-identity.jsonl 同文件同格式
@@ -564,12 +872,13 @@ const isAnnounce = (text) => text.startsWith(ANNOUNCE_PREFIX)
 
 // 房间串行化（Agent Teams mailbox 模型）：seq 在单写事务内取 max+1——读者不见空洞/乱序
 const appendMessage = (roomId, sender, text, opts = {}) => {
-  db.exec('BEGIN IMMEDIATE')
+  // #54 O2：opts.inTx === true ⇒ 事务由调用方开/收（业务写与 open_audit allow 行同一 DB 事务）；本函数不 COMMIT/不发射，调用方 COMMIT 后 roomEmit。
+  if (!opts.inTx) db.exec('BEGIN IMMEDIATE')
   try {
     const member = db.prepare('SELECT 1 FROM members WHERE room_id=? AND name=?').get(roomId, sender)
     // B1 H1 返工（dsh 5919 选 (a)）：成员闸照旧（不因 PERSONAL 关）——个人形态改为 import 期把本机用户种进 general
     //   （见文件头 PERSONAL 段的 INSERT），发言身份=PERSONAL_USER；团队形态行为逐字节不变。
-    if (!member) { db.exec('ROLLBACK'); return { err: 403, message: `sender "${sender}" 不是房间成员` } }
+    if (!member) { if (!opts.inTx) db.exec('ROLLBACK'); return { err: 403, message: `sender "${sender}" 不是房间成员` } }
     const memberNames = db.prepare('SELECT name FROM members WHERE room_id=?').all(roomId).map(r => r.name)
     // #122：opts.noParse === true ⇒ 正文不喂 parseMentions / expandBroadcast，提及取调用方显式给的 opts.mentions（缺省 []）——
     //   「存原话」与「解析提及」分开：[a] 行 / 迟答行里人写的原文（label、其他、遗留 custom）不产生提及；迟答行只留行首 @asker（调用方给）
@@ -583,12 +892,13 @@ const appendMessage = (roomId, sender, text, opts = {}) => {
     const { lastInsertRowid: id } = db.prepare(
       'INSERT INTO messages(room_id, seq, sender, text, mentions, created_at, auth_by, auth_kind) VALUES(?,?,?,?,?,?,?,?)',
     ).run(roomId, seq, sender, text, JSON.stringify(mentions), created, authBy, authKind)
-    db.exec('COMMIT')
     const msg = { id, room: roomId, seq, sender, text, mentions, created_at: created, auth_by: authBy, auth_kind: authKind }
+    if (opts.inTx) return { msg }   // 调用方 COMMIT + roomEmit（#54 O2）
+    db.exec('COMMIT')
     roomEmit(roomId, msg)   // M4 传输子卡 #18：COMMIT 后发射——唯一写路径=唯一发射点（board 播报 sysMsg 同经此处自动进流）
     return { msg }
   } catch (e) {
-    try { db.exec('ROLLBACK') } catch { /* 已回滚 */ }
+    if (!opts.inTx) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } }
     return { err: 500, message: String(e) }
   }
 }
@@ -1124,6 +1434,12 @@ const routes = async (req, res, url) => {
   const { pathname } = url
   const q = url.searchParams
 
+  // ── #54 开放面早段（O1 POST /agents；O2/O3 /open/v1/*）：自有鉴权/限流/审计全在 openSurface 内（先于 PERSONAL/scoped 闸）──
+  if (pathname === '/agents' || pathname === '/open/v1' || pathname.startsWith('/open/v1/')) {
+    await openSurface(req, res, url, pathname, q)
+    return
+  }
+
   // ── B1 §1 个人形态早退（#52 去多人裁剪层，2026-12-05）：路由级 404，先于鉴权/读 body——路由不存在，不是权限拒绝 ──
   //   裁的是多人面：成员表（GET 名册 / POST 拉人 / DELETE 移除——GET 也 404 是 dsh M1 选(ii)：前端 live hook 非 200 ⇒
   //   memberNames=null ⇒ @ 候选优雅退回 PERSONAS，零改动）、建房（POST /rooms）、删房（DELETE /rooms/:id，本文件无 PATCH /rooms）。
@@ -1375,7 +1691,18 @@ const routes = async (req, res, url) => {
   //   team={personal:false, auth:true, user:null}｜personal={personal:true, auth:false, user:PERSONAL_USER}
   //   user 与 /auth/status.me 的个人形态回退同源（PERSONAL_USER），dsh 5919 (2)。
   if (req.method === 'GET' && pathname === '/features') {
-    return json(res, 200, { personal: PERSONAL, auth: !!CHAT_AUTH, user: PERSONAL ? PERSONAL_USER : null })
+    // #54 r5：增补五键（既有 personal/auth/user 三键不变）——openAgent/openApi/openCard 静态布尔（缺省 false）；
+    //   canCreateAgent 按请求身份现算（/features 在 open 名单，req.swUser 可能未挂 ⇒ 自读 Authorization 头；只认账号票，scoped 票 false）；agentPresets 白名单（关时 []）。
+    const auth = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim()
+    let meAcct = req.swUser ? { name: req.swUser, role: req.swRole } : null
+    if (!meAcct && auth) {
+      const a = lookupTok(auth)
+      if (a && !a.revoked && !(a.expires_at && a.expires_at <= now())) meAcct = { name: a.name, role: a.role }
+    }
+    const canCreateAgent = OPEN_AGENT && !!(meAcct && (meAcct.role === 'admin' || OPEN_AGENT_CREATORS.has(meAcct.name)))
+    const featBase = { personal: PERSONAL, auth: !!CHAT_AUTH, user: PERSONAL ? PERSONAL_USER : null }   // 既有三键（形状不变；test-personal-mode S4 源锚）
+    return json(res, 200, { ...featBase, openAgent: OPEN_AGENT, openApi: OPEN_API, openCard: OPEN_CARD, canCreateAgent,
+      agentPresets: OPEN_AGENT ? [...OPEN_AGENT_PRESETS] : [] })
   }
   // 管理员/服务身份可管账号：建号（回显 token 仅此一次）/列号（脱敏）/吊销。
   // ops 档（master 裁 A，2026-11-08）：受限运维身份——可建 member 号/列号，**不可提权（建 admin|ops 即 403）、不可吊销**；
@@ -1469,7 +1796,7 @@ const routes = async (req, res, url) => {
         .run(id, tokHash(tok), name, scope, now(), by)
       sysMsg('general', `[账号] ${by} 为 ${name} 签发 scoped 票（scope=${scope}, id=${id}）`)   // 禁落 token
       return json(res, 201, { id, name, scope, token: tok,
-        note: 'token 仅此一次回显——发给使用方本人（库里只存哈希）；scope=router-l2 仅允许 PUT general/router-* 对象与 PATCH tooling-req 卡 status/tags；撤销走 POST /accounts/<name>/scoped-tokens/<id>/revoke' })
+        note: 'token 仅此一次回显——发给使用方本人（库里只存哈希）；scope=router-l2 仅允许 PUT general/router-* 对象与 PATCH tooling-req 卡 status/tags；scope=open-api 仅允许 /open/v1 单房消息读/写（审计查询仅 admin 账号）；scope=open-card 仅允许 /open/v1 卡片 PUT；撤销走 POST /accounts/<name>/scoped-tokens/<id>/revoke' })
     }
     return json(res, 405, { error: 'method not allowed' })
   }
@@ -1571,8 +1898,8 @@ const routes = async (req, res, url) => {
     return json(res, 200, { rooms })
   }
 
-  // T1.3 空间对象：/rooms/:id/objects[/:key]
-  const om = pathname.match(/^\/rooms\/([a-z0-9-]+)\/objects(?:\/([a-z0-9][a-z0-9._-]{0,127}))?$/)
+  // T1.3 空间对象：/rooms/:id/objects[/:key]（#54 r5：键正则扩 `:`，复用读面读 card:<slug> 卡片对象）
+  const om = pathname.match(/^\/rooms\/([a-z0-9-]+)\/objects(?:\/([a-z0-9][a-z0-9._:-]{0,127}))?$/)
   if (om) {
     const [, roomId, key] = om
     const room = db.prepare('SELECT 1 FROM rooms WHERE id=?').get(roomId)
@@ -2512,6 +2839,9 @@ const server = http.createServer((req, res) => {
     // #99（dsh 5404 ① 阻塞）：questions 的 GET 不进免票读面——待答问题是「未决定的事」（带 asker 与推荐项），LAN 无票枚举 = 可被干预；
     //   要票（internal 带票照常解析身份；工具面/MCP 轮询带 agent 票、UI 带人的票）。读面 #64 口径对其余 GET 不动。
     const isQRead = req.method === 'GET' && /^\/rooms\/[a-z0-9-]+\/questions(\/|$)/.test(p)
+    // #54 开放面路径（/agents、/open/v1/*）：跳过通用 Bearer 401 闸——鉴权/限流/审计/关态 404 全在 routes() 的 openSurface 自有段
+    //   （否则关态无票会先吃 401 而非契约要求的 404；错票也会先被这里 401 掉、走不到 open_audit 与未认证 per-IP 桶）。
+    const isOpenSurfPath = p === '/agents' || p === '/open/v1' || p.startsWith('/open/v1/')
     const open = ((req.method === 'GET' && (p === '/healthz' || p === '/' || p === '/classic' || p === '/auth/status' || p === '/features' || p.startsWith('/brand') || p.startsWith('/arch') || p.startsWith('/ng') || p.startsWith('/assets/vendor')))
       || (internal && req.method === 'GET')) && !isQRead   // #72 A 硬切（灰切观测一周 message_post_free 全零后）：internal 的 POST /messages 不再免票——不带票 ⇒ 401
     // 带凭证即解析（dsh 2752 §三实锄：internal 面跳过本段 ⇒ Bearer 永不被读，有效 token 也 identity-blind）：
@@ -2532,7 +2862,7 @@ const server = http.createServer((req, res) => {
       //   landed = 消息真入库（路由置位；dsh 5183 ①：断连抹不掉已发生的放行——硬切判据看 landed 不看 status）。
       res.on('close', () => _trace_identity('message_post_free', { path: p, status: res.writableFinished ? res.statusCode : 'aborted', landed: !!req.swFreeLanded, probe: _probeOf(req), ...(req.swFreeSender !== undefined ? { sender: req.swFreeSender } : {}) }))
     }
-    if (!open || (internal && hasAuth && !isResolve)) {
+    if (!isOpenSurfPath && (!open || (internal && hasAuth && !isResolve))) {
       const auth = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim()
       let acct = auth && lookupTok(auth)
       let scoped = null
