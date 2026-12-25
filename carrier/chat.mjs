@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { spawn } from 'node:child_process'
+import { createReposCollector } from './repos-collect.mjs'   // #226（tooling-req #226）：个人形态仓库采集器（团队形态不调度不采集，见 start() 的 PERSONAL 门控）
 
 // ── B1（#52 去多人裁剪层，2026-12-05）：个人形态单一来源（服务端 env，import 期求值）──
 //   PERSONAL=1 ⇒ 个人形态：内部强制 CHAT_AUTH=0（覆盖 env，见 :128）、强制 loopback 绑定、多人房间管理面路由级 404。
@@ -1753,7 +1754,8 @@ const routes = async (req, res, url) => {
   if (req.method === 'GET' && pathname === '/repos') {
     const rid = url.searchParams.get('room') || 'general'
     const o = db.prepare('SELECT * FROM objects WHERE room_id=? AND key=?').get(rid, 'repos-digest')
-    if (!o) return json(res, 200, { repos: [], note: '采集器未跑（deploy/repos/collect.py）' })
+    // #226（个人形态）：空态不再指团队路径（个人版无 deploy/ 仓——对照文档 #9 / #226 验收 3）；团队文案不变。
+    if (!o) return json(res, 200, { repos: [], note: PERSONAL ? '未配置仓库（设置页「仓库」一节添加后自动采集）' : '采集器未跑（deploy/repos/collect.py）' })
     try { return json(res, 200, JSON.parse(o.content)) } catch { return json(res, 500, { error: 'repos-digest 损坏' }) }
   }
   // ── #229：仓库配置单一来源（schema v1，dsh 批准 general/card229-repos-config-schema-review-dsh-20261225）──
@@ -1778,6 +1780,7 @@ const routes = async (req, res, url) => {
                 ON CONFLICT(room_id, key) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at, updated_by=excluded.updated_by,
                 repo_path=excluded.repo_path, sha256=excluded.sha256, supersedes=excluded.supersedes, claimed_by=excluded.claimed_by`)
       .run(rid, 'repos-config', content, at, w.by, null, sha256, null, w.claimed)
+    reposKick()   // #226：保存成功后触发一次采集（个人形态 2s 防抖；团队形态无操作——采集由宿主 collect.py 承担）
     return json(res, 200, { ok: true, config: JSON.parse(content), sha256: sha256.slice(0, 16), updated_at: at, updated_by: w.by })
   }
 
@@ -3028,10 +3031,21 @@ const server = http.createServer((req, res) => {
 // ── B1 §0 库化：listen 收进 start()（模块顶层不开 listener；开库/建表/seed 仍在 import 期——事实见文件头 B1 段）──
 // start(opts) → Promise<{server, port}>：port=实际绑定端口（CARRIER_CHAT_PORT=0 时由 server.address() 读回，B2 插件据此自报）。
 //   opts.port / opts.host 可选覆盖（缺省 env 求值的 PORT/HOST）。配置单一来源是 process.env；B2 插件 import() 前设 env。
+// #226（个人形态）：随包采集器的触发口——start() 建实例（PERSONAL 门控），PUT /repos/config 成功后调它；
+// 团队形态恒为无操作（宿主侧 collect.py 在跑，本载体不采集）。
+let reposKick = () => {}
+
 export function start(opts = {}) {
   return new Promise((resolve) => {
     server.listen(opts.port ?? PORT, opts.host ?? HOST, () => {
       const port = server.address().port
+      // #226（个人形态）：启动即首采+定时（8s 首采 / 缺省 3600s、env SUPERWHALE_REPOS_COLLECT_S 可调 / PUT 触发 2s 防抖）；
+      // 配置=general/repos-config 同源（#229 schema v1，dsh 10460 裁）。
+      if (PERSONAL) {
+        const rc = createReposCollector({ db, dir: path.dirname(DB_PATH) })
+        reposKick = () => rc.kick()
+        rc.start().catch((e) => console.error(`[repos-collect] ⚠ 启动失败：${e?.message || e}`))
+      }
       console.log(`[carrier-chat] 群聊载体 ${server.address().address}:${port}（T1.1：房间/成员/消息 + @解析 + 串行化；db=${DB_PATH}；宿主发布 127.0.0.1:27101${PERSONAL ? '；personal=1（多人房间管理面 404、免票）' : ''}）`)
       console.log(`[carrier-chat] 点名未接提醒：${PERSONAL ? `开（#224-1 个人形态动态名单=general 成员∩账号表，现 ${personalAgents().join(',') || '空'}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : NUDGE_AGENTS.length ? `开（名单 ${NUDGE_AGENTS.join(',')}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : '关（SUPERWHALE_NUDGE_AGENTS 未设）'}`)
       resolve({ server, port })
