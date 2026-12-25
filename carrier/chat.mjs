@@ -352,7 +352,11 @@ const openSurface = async (req, res, url, pathname, q) => {
     fields_hash: fieldsHash ?? null, auth_by: caller.who })
 
   // 鉴权（401 四因；未认证/坏票走 per-IP 令牌桶防枚举，超限 429）
-  const caller = openResolveCaller(req)
+  // #224-2（个人形态，tooling-req #224 验收 2）：个人主人隐式 admin——仅对**无票据**请求放行（身份=PERSONAL_USER；
+  // 本机主人由 loopback 绑定+成员闸构成的身份保证，非采信请求体）；带票请求仍按票面，坏票照拒不吞。
+  const caller = PERSONAL && !(req.headers.authorization || '').trim()
+    ? { ok: true, who: PERSONAL_USER, role: 'admin', scope: null, token_id: null, hash: '' }
+    : openResolveCaller(req)
   if (!caller.ok) {
     const ip = String(req.socket?.remoteAddress || '?')
     const b = openTake('ip:' + ip, OPEN_AUTH_RPM)
@@ -925,6 +929,12 @@ const NUDGE_PREFIX = '[点名未接]'
 const nudgeList = (k) => (process.env[k] || '').split(',').map(s => s.trim()).filter(Boolean)
 const nudgeNum = (k, dft) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : dft }
 const NUDGE_AGENTS = PERSONAL ? [] : nudgeList('SUPERWHALE_NUDGE_AGENTS')
+// #224-1（个人形态，tooling-req #224 验收 1）：催命名单不再恒空——动态派生＝general 成员 ∩ 账号表（#216 真实账号
+//   闸同源：O1 建的 agent 账号自动入册 general、吊销/删号即出名单；本机主人 PERSONAL_USER 不进——人不吃「点名未接」）。
+//   团队形态口径不变（env 名单，一字不动）。
+const personalAgents = () => db.prepare(
+  "SELECT DISTINCT m.name FROM members m JOIN accounts a ON a.name=m.name WHERE m.room_id='general' AND a.revoked = 0"
+).all().map(r => r.name).filter(n => n !== PERSONAL_USER)
 const NUDGE_AFTER_S = nudgeNum('SUPERWHALE_NUDGE_AFTER_S', 600)        // 点名后多少秒没发言才提醒（缺省 10 分钟）
 const NUDGE_TICK_S = nudgeNum('SUPERWHALE_NUDGE_TICK_S', 60)           // 多久扫一次
 const NUDGE_WINDOW_S = nudgeNum('SUPERWHALE_NUDGE_WINDOW_S', 6 * 3600) // 只看最近这么久
@@ -935,6 +945,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS nudges(
 )`)
 const nudgeSweep = () => {
   const ts = Date.now()
+  const agents = PERSONAL ? personalAgents() : NUDGE_AGENTS   // #224-1 个人形态：每轮现查（O1 建号即生效、吊销即出名单）
   const since = new Date(ts - NUDGE_WINDOW_S * 1000).toISOString()
   const mark = db.prepare('INSERT OR IGNORE INTO nudges(room_id, trigger_seq, name, reminded_at) VALUES(?,?,?,?)')
   const landed = db.prepare('SELECT 1 FROM messages WHERE room_id=? AND sender=? AND text=?')   // err 之后复核：这一行到底落库没有
@@ -953,7 +964,7 @@ const nudgeSweep = () => {
       try { ms = JSON.parse(r.mentions || '[]') } catch { ms = [] }
       for (const m of (Array.isArray(ms) ? ms : [])) {
         if (!m || m.resolved !== true || m.via === 'broadcast' || !(m.offset >= 0)) continue   // 只认直 @
-        if (!NUDGE_AGENTS.includes(m.name) || m.name === r.sender || done.has(`${r.seq}|${m.name}`)) continue
+        if (!agents.includes(m.name) || m.name === r.sender || done.has(`${r.seq}|${m.name}`)) continue
         if ((lastSeq.get(m.name) ?? -1) > r.seq) continue                           // 其后发过言 = 接了
         if (!db.prepare('SELECT 1 FROM members WHERE room_id=? AND name=?').get(room.id, m.name)) continue   // 已不在本房
         due.push({ seq: r.seq, sender: r.sender, name: m.name, created_at: r.created_at })
@@ -972,7 +983,7 @@ const nudgeSweep = () => {
   }
   if (failed) console.error(`[carrier-chat] 点名未接提醒：本轮 ${failed} 条没发出去（不打标，下一轮重试）；最后一条：${lastErr}`)
 }
-if (NUDGE_AGENTS.length > 0) {
+if (NUDGE_AGENTS.length > 0 || PERSONAL) {   // #224-1 个人形态：名单动态（O1 建号后才非空）⇒ 计时器常开，sweep 内自判空
   setInterval(() => { try { nudgeSweep() } catch (e) { console.error('[carrier-chat] 点名未接提醒扫描出错（不影响主路径）：', e?.message || e) } }, NUDGE_TICK_S * 1000)
 }
 
@@ -1496,7 +1507,15 @@ const routes = async (req, res, url) => {
     const trimmed =
       (req.method === 'POST' && pathname === '/rooms') ||
       (req.method === 'DELETE' && /^\/rooms\/[a-z0-9-]+$/.test(pathname)) ||
-      /^\/rooms\/[a-z0-9-]+\/members(\/[a-zA-Z0-9._-]+)?$/.test(pathname)
+      // #224-1（个人形态，tooling-req #224）：GET **名册**对有效账号票放行只读——router 侧 superagent 的成员闸
+      //   fail-closed 要读 roster（fork room-client.ts:74 GET /rooms/<room>/members，读不到=notMember 报错不跟随）。
+      //   只放名单读（/^\/rooms\/<id>\/members$ 恰形）：无票/坏票仍 404、单成员子路由与管理写面照 404——B1 §E
+      //   口径不变（个人形态 MembersPanel 不挂载=前端零调用；verify-release 3.5 无票 404 断言照过）。
+      (/^\/rooms\/[a-z0-9-]+\/members(\/[a-zA-Z0-9._-]+)?$/.test(pathname) && !(req.method === 'GET' && /^\/rooms\/[a-z0-9-]+\/members$/.test(pathname) && (() => {
+        const auth = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim()
+        const acct = auth && db.prepare('SELECT name FROM accounts WHERE token=? AND revoked=0').get(tokHash(auth))
+        return !!acct
+      })()))
     if (trimmed) return json(res, 404, { error: 'not found（personal：多人房间管理面不存在）', personal: true })
   }
 
@@ -1790,7 +1809,10 @@ const routes = async (req, res, url) => {
       const a = lookupTok(auth)
       if (a && !a.revoked && !(a.expires_at && a.expires_at <= now())) meAcct = { name: a.name, role: a.role }
     }
-    const canCreateAgent = OPEN_AGENT && !!(meAcct && (meAcct.role === 'admin' || OPEN_AGENT_CREATORS.has(meAcct.name)))
+    // #224-2（个人形态）：O1 面对个人主人开——本机主人即建号人（隐式 admin，同 openSurface 个人主人路径口径）；
+    //   团队口径不变（账号票 + admin/白名单现算）。
+    const canCreateAgent = PERSONAL ? OPEN_AGENT
+      : OPEN_AGENT && !!(meAcct && (meAcct.role === 'admin' || OPEN_AGENT_CREATORS.has(meAcct.name)))
     const featBase = { personal: PERSONAL, auth: !!CHAT_AUTH, user: PERSONAL ? PERSONAL_USER : null }   // 既有三键（形状不变；test-personal-mode S4 源锚）
     return json(res, 200, { ...featBase, openAgent: OPEN_AGENT, openApi: OPEN_API, openCard: OPEN_CARD, canCreateAgent,
       agentPresets: OPEN_AGENT ? [...OPEN_AGENT_PRESETS] : [] })
@@ -2850,7 +2872,11 @@ const routes = async (req, res, url) => {
     }
     // #146：认证来源仅由服务端中间件状态派生，绝不采信请求体——router 侧据此按票判防 #144 SERVICE_TOKEN 冒名
     const msgAuth = CHAT_AUTH && req.swUser ? { authBy: req.swUser, authKind: 'account' }
-      : (CHAT_AUTH && req.swSvc ? { authBy: null, authKind: 'service' } : { authBy: null, authKind: 'free' })
+      : (CHAT_AUTH && req.swSvc ? { authBy: null, authKind: 'service' }
+      // #224-1（个人形态，tooling-req #224 验收 1）：本机主人按真实身份记 account——不是采信请求体：PERSONAL_USER 是
+      // 个人形态载体强制的唯一人成员（loopback 绑定+成员闸共同构成身份保证），据此过 router 侧 ticketVerified 判据
+      // （authKind==='account' && authBy===sender，#110/#125 superagent room-trigger 同判据）。团队形态此分支不可达。
+      : (PERSONAL && sender === PERSONAL_USER ? { authBy: PERSONAL_USER, authKind: 'account' } : { authBy: null, authKind: 'free' }))
     const r = appendMessage(roomId, sender, text, { broadcast: ann && ANNOUNCE_FANOUT, ...msgAuth })
     // #72 A（dsh 5183 ①）：免票留痕带「消息有没有真入库」——客户端在拿到 201 前断开 ⇒ status='aborted'，但消息已落库；
     //   硬切判据读服务端事实 landed，不读客户端状态码（判「有没有发生过」不能被断连抹掉）。
@@ -3007,7 +3033,7 @@ export function start(opts = {}) {
     server.listen(opts.port ?? PORT, opts.host ?? HOST, () => {
       const port = server.address().port
       console.log(`[carrier-chat] 群聊载体 ${server.address().address}:${port}（T1.1：房间/成员/消息 + @解析 + 串行化；db=${DB_PATH}；宿主发布 127.0.0.1:27101${PERSONAL ? '；personal=1（多人房间管理面 404、免票）' : ''}）`)
-      console.log(`[carrier-chat] 点名未接提醒：${NUDGE_AGENTS.length ? `开（名单 ${NUDGE_AGENTS.join(',')}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : '关（SUPERWHALE_NUDGE_AGENTS 未设）'}`)
+      console.log(`[carrier-chat] 点名未接提醒：${PERSONAL ? `开（#224-1 个人形态动态名单=general 成员∩账号表，现 ${personalAgents().join(',') || '空'}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : NUDGE_AGENTS.length ? `开（名单 ${NUDGE_AGENTS.join(',')}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : '关（SUPERWHALE_NUDGE_AGENTS 未设）'}`)
       resolve({ server, port })
     })
   })
