@@ -1226,7 +1226,9 @@ function archSpawn(args, cwd) {
   return new Promise((resolve) => {
     let stdout = '', stderr = '', done = false
     const child = spawn(process.execPath, [ARCH_BIN, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { PATH: process.env.PATH, HOME: cwd, TZ: process.env.TZ || 'UTC', LANG: 'C.UTF-8', ARCHIFY_UPDATE_CHECK_DISABLED: '1' } })
+      env: { PATH: process.env.PATH, HOME: cwd, TZ: process.env.TZ || 'UTC', LANG: 'C.UTF-8', ARCHIFY_UPDATE_CHECK_DISABLED: '1', ELECTRON_RUN_AS_NODE: '1' } })
+    // #225：Electron 形态宿主（如 dsh-desktop-host）下 process.execPath 是 Electron exe——无此键子进程按 GUI 引导、退 0 无回执无产物
+    //   （A/B 证据 general/card225-repro-cc-local-20261226）。真 node 忽略此键；仍不含任何密钥，五键纪律不破。
     const timer = setTimeout(() => { if (!done) { done = true; child.kill('SIGKILL'); resolve({ code: null, stdout, stderr, timeout: true }) } }, ARCH_RENDER_TIMEOUT_MS)
     // #136（2026-12-08，#135 同族）：子进程输出先按 utf8 解码再攒。原先是 `stdout += d`——每块各自解码，`--json` 回执一行被管道
     //   切在多字节字中间时，那个字变成 U+FFFD 进了 diagnostics 文案。回执的解析语义不动（仍 parseJson(stdout)，只读 ok / diagnostics）。
@@ -1287,20 +1289,22 @@ function archRender(source, force = false) {
       // ① deliver：出成品（不接受 --out-dir）；② ① ok 且回执 ok===true 且成品在 ⇒ check --require-provenance 复核（多 receipt↔产物绑定）。两步都 ok 才算 pass
       const d = await archSpawn(['deliver', 'architecture', cand, out, '--quality', 'showcase', '--json'], work)
       const dReceipt = parseJson(d.stdout)
+      // #225：失败面带真实读数——退出码 0 却无回执/无产物不再只说「deliver 失败（退出码 0）」，附形状与 stderr 尾
+      const stderrTail = (s) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t ? t.slice(-160) : '' }
       if (d.timeout) error = `deliver 超时 ${ARCH_RENDER_TIMEOUT_MS}ms`
       else if (d.code !== 0 || !dReceipt || dReceipt.ok !== true) {
-        error = `deliver 失败（退出码 ${d.code}）`
+        error = `deliver 失败（退出码 ${d.code}${d.code === 0 && !dReceipt ? '，无回执' : ''}）${stderrTail(d.stderr) ? '；stderr 尾：' + stderrTail(d.stderr) : ''}`
         diagnostics = Array.isArray(dReceipt?.diagnostics) ? dReceipt.diagnostics.slice(0, 20) : []
       }
       let html = null
       if (!error && fs.existsSync(out)) { try { html = fs.readFileSync(out, 'utf8') } catch { html = null } }
-      if (!error && html === null) error = `deliver 失败（退出码 ${d.code}）`
+      if (!error && html === null) error = `deliver 失败（退出码 ${d.code}，无产物）${stderrTail(d.stderr) ? '；stderr 尾：' + stderrTail(d.stderr) : ''}`
       if (!error) {
         const c = await archSpawn(['check', out, '--require-provenance', '--json'], work)
         const cReceipt = parseJson(c.stdout)
         if (c.timeout) error = `check 超时 ${ARCH_RENDER_TIMEOUT_MS}ms`
         else if (c.code !== 0 || !cReceipt || cReceipt.ok !== true) {
-          error = `check 失败（退出码 ${c.code}）`
+          error = `check 失败（退出码 ${c.code}${c.code === 0 && !cReceipt ? '，无回执' : ''}）${stderrTail(c.stderr) ? '；stderr 尾：' + stderrTail(c.stderr) : ''}`
           diagnostics = Array.isArray(cReceipt?.diagnostics) ? cReceipt.diagnostics.slice(0, 20) : []
         }
       }
@@ -1572,7 +1576,11 @@ const routes = async (req, res, url) => {
       lastError: (arch.lastError && arch.lastError.sha === sourceSha) ? arch.lastError : badEntry ? { sha: sourceSha, ...badEntry } : arch.lastError,
       displayedSha: arch.cache?.sha ?? null }   // #121：显示中版本的对象 sha（arch.cache.sha=上次成功出图那版的 sourceSha）；从未成功出图 ⇒ null
     const rm = db.prepare('SELECT content, sha256, repo_path, updated_at FROM objects WHERE room_id=? AND key=?').get('general', 'roadmap-superwhale')
-    if (!rm) return json(res, 503, { error: 'roadmap-superwhale 对象未就绪（cc-local 未 object_write？）', render })
+    // #225/#227-2：个人版 roadmap 未随包不报 503 内部归因句——降级 200，status=null+note（前端按 note 降级显示，不再「—/—（进度信息暂缺…）」）
+    if (!rm) {
+      if (PERSONAL) return json(res, 200, { status: null, note: '进度数据未配置（个人版默认不随包 roadmap；架构图不受影响）', render })
+      return json(res, 503, { error: 'roadmap-superwhale 对象未就绪（cc-local 未 object_write？）', render })
+    }
     const status = roadmapStatus(rm.content)
     status.personal = 'done'; status.workbench = 'done'; status.team = 'done'   // 3 改动点（在役代码，恒已实现）
     return json(res, 200, { status, provenance: { roadmap_sha256: rm.sha256, repo_path: rm.repo_path, updated_at: rm.updated_at }, render })
