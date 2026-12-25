@@ -48,7 +48,7 @@ const STARTED = new Date().toISOString()
 //   router- = dsh-superagent 回帖账本键前缀（机器写方）：每票多次原地覆盖（幂等靠逐次更新；丢了可由房史对账重建）。
 //     播报静默理由同 repos-digest（按次播只会训练人忽略播报；可感知性=object_list 的 updated_at），且硬切档下必须可原地覆盖。
 const IMMUTABLE_OBJECTS = process.env.IMMUTABLE_OBJECTS === '1'
-const IMMUTABLE_EXEMPT_PREFIXES = (process.env.IMMUTABLE_EXEMPT_PREFIXES ?? 'repos-digest,router-')
+const IMMUTABLE_EXEMPT_PREFIXES = (process.env.IMMUTABLE_EXEMPT_PREFIXES ?? 'repos-digest,repos-config,router-')   // #229：repos-config=设置页/采集器共用的配置对象，原地覆盖（latest-wins）
   .split(',').map((s) => s.trim()).filter(Boolean)
 // 反向闸门 fail-closed（dsh r28-machine-writer-exemption-review 条③）：豁免名单只许派生数据键（丢了可重算），
 // 与正本命名空间（evidence-/…-criteria/…-checklist/…-ruling/…-log）零交集——交集即拒起，防止「让某键静默」被静默配置。
@@ -1209,8 +1209,51 @@ const ARCH_BIN = fileURLToPath(new URL('./assets/archify/bin/archify.mjs', impor
 const ARCH_RENDER_TIMEOUT_MS = 60_000
 const ARCH_RENDERER = 'archify ' + String(JSON.parse(fs.readFileSync(new URL('./assets/archify/package.json', import.meta.url), 'utf8')).version) + ' deliver+check'
 const arch = { cache: null /* {sha, svg, cardsHtml, ms, at} */, bad: new Map(), inflight: null, renders: 0, renderedAt: null, lastError: null, announced: new Set() }
-function archObject() {   // 源头只认对象；每次请求现读（一行 SQLite），不缓存——写对象即生效
-  return db.prepare('SELECT content, sha256, updated_at, updated_by FROM objects WHERE room_id=? AND key=?').get(ARCH_ROOM, ARCH_KEY) || null
+function archObject(key = ARCH_KEY) {   // 源头只认对象；每次请求现读（一行 SQLite），不缓存——写对象即生效
+  // #229：键随仓（repo 参数）——缺省 superwhale=legacy 'arch-candidate'，他仓 'arch-candidate-<id>'
+  return db.prepare('SELECT content, sha256, updated_at, updated_by FROM objects WHERE room_id=? AND key=?').get(ARCH_ROOM, key) || null
+}
+// #229：repo → arch 对象键；与 repos-config 校验（schema v1，dsh 批准 general/card229-repos-config-schema-review-dsh-20261225）
+const REPO_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/   // id 与 arch-candidate-<id> 键共章（键安全：无 / 无空白）
+function archKeyFor(repo) {
+  const id = repo || 'superwhale'
+  return REPO_ID_RE.test(id) ? (id === 'superwhale' ? ARCH_KEY : `arch-candidate-${id}`) : null
+}
+function validateReposConfig(cfg) {
+  // 返回 {repos, primary}（规范化）或 {error}；未知字段拒（明文凭据字段名在未知字段处即 400）、tokenRef 只收 env: 引用
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return { error: 'body 须为 JSON 对象' }
+  for (const k of Object.keys(cfg)) if (!['v', 'repos', 'primary'].includes(k)) return { error: `未知字段 ${k}` }
+  if (cfg.v !== 1) return { error: 'v 须为 1' }
+  if (!Array.isArray(cfg.repos)) return { error: 'repos 须为数组' }
+  if (cfg.repos.length > 50) return { error: 'repos 数量上限 50' }
+  const ids = new Set()
+  const fields = ['id', 'kind', 'path', 'slug', 'branch', 'tokenRef', 'enabled', 'addedAt']
+  for (const r of cfg.repos) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return { error: 'repos[] 元素须为对象' }
+    for (const k of Object.keys(r)) if (!fields.includes(k)) return { error: `未知字段 repos[].${k}` }
+    if (typeof r.id !== 'string' || !REPO_ID_RE.test(r.id)) return { error: `id 非法（^[a-z0-9][a-z0-9._-]{0,63}$）：${String(r.id).slice(0, 40)}` }
+    if (ids.has(r.id)) return { error: `id 重复：${r.id}` }
+    ids.add(r.id)
+    if (r.kind === 'local') {
+      if (typeof r.path !== 'string' || !/^(\/|[A-Za-z]:[\\/])/.test(r.path)) return { error: `local 需绝对路径：${r.id}` }
+      if ('slug' in r) return { error: `local 不收 slug：${r.id}` }
+    } else if (r.kind === 'github') {
+      if (typeof r.slug !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r.slug)) return { error: `github 需 slug owner/name：${r.id}` }
+      if ('path' in r) return { error: `github 不收 path：${r.id}` }
+    } else return { error: `kind 须为 local|github：${String(r.kind).slice(0, 20)}` }
+    if ('branch' in r && (typeof r.branch !== 'string' || r.branch.length > 100 || /\s/.test(r.branch))) return { error: `branch 非法：${r.id}` }
+    if ('tokenRef' in r && (typeof r.tokenRef !== 'string' || !/^env:[A-Za-z_][A-Za-z0-9_]*$/.test(r.tokenRef)))
+      return { error: `tokenRef 须形如 env:NAME（明文 token 一律不入库）：${r.id}` }
+    if ('enabled' in r && typeof r.enabled !== 'boolean') return { error: `enabled 须为布尔：${r.id}` }
+    if ('addedAt' in r && typeof r.addedAt !== 'string') return { error: `addedAt 须为字符串：${r.id}` }
+  }
+  const enabledIds = new Set(cfg.repos.filter((r) => r.enabled !== false).map((r) => r.id))
+  let primary = 'primary' in cfg ? cfg.primary : [...enabledIds][0] ?? null
+  if (primary !== null && primary !== undefined) {
+    if (typeof primary !== 'string' || !enabledIds.has(primary)) return { error: 'primary 须引用存在且 enabled 的 repo' }
+  } else primary = [...enabledIds][0] ?? null
+  const repos = cfg.repos.map((r) => ({ ...r, enabled: r.enabled !== false }))   // enabled 缺省 true；其余字段保持最小面不补默认键
+  return { repos, primary }
 }
 function archSeed() {   // 首启无对象 ⇒ 用镜像内 candidate 种子一次；之后对象是唯一真相，缺了不再静默回落
   if (archObject()) return
@@ -1547,7 +1590,12 @@ const routes = async (req, res, url) => {
     return
   }
   if (req.method === 'GET' && pathname === '/arch/candidate.json') {
-    const o = archObject()   // 对象是唯一真相；无对象（种子失败）才退镜像内那份
+    // #229：repo 联动——缺省 superwhale（对象是唯一真相；无对象才退镜像内那份，仅缺省仓）；他仓无对象=404 空态，不误显 SuperWhale 自身
+    const repo = url.searchParams.get('repo') || ''
+    const key = archKeyFor(repo)
+    if (!key) return json(res, 400, { error: `repo 非法：${repo.slice(0, 40)}` })
+    const o = archObject(key)
+    if (!o && key !== ARCH_KEY) return json(res, 404, { error: `该仓库暂无架构数据（${repo} 未提供 candidate）` })
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
     res.end(o ? o.content : ARCH_JSON)
     return
@@ -1555,8 +1603,12 @@ const routes = async (req, res, url) => {
   // #112 A 档：GET /arch/svg——当前 candidate ⇒ deliver+check ⇒ 抽 SVG+卡片 HTML。
   // 免票（/arch* 本来就在 server 段 open 名单）；渲染/抽取零落盘，work 目录在 tmp 且 finally 整删
   if (req.method === 'GET' && pathname === '/arch/svg') {
-    const o = archObject()
-    if (!o) return json(res, 404, { error: `对象不存在: ${ARCH_KEY}（先 PUT /rooms/general/objects/${ARCH_KEY}）` })
+    // #229：repo 联动（缺省 superwhale=legacy 键）；他仓无对象=404 空态
+    const repo = url.searchParams.get('repo') || ''
+    const key = archKeyFor(repo)
+    if (!key) return json(res, 400, { error: `repo 非法：${repo.slice(0, 40)}` })
+    const o = archObject(key)
+    if (!o) return json(res, 404, { error: `该仓库暂无架构数据（对象 ${key} 不存在；可 PUT /rooms/general/objects/${key} 提供后再试）` })
     const r = await archRender(o.content)
     if (r.state === 'ok')
       return json(res, 200, { ok: true, sourceSha: o.sha256, sha: createHash('sha256').update(r.svg).digest('hex'),
@@ -1565,7 +1617,11 @@ const routes = async (req, res, url) => {
   }
   // R23：/arch/status——从 roadmap-superwhale 对象实时判「已实现」（渲染时判定，不固化进 JSON）
   if (req.method === 'GET' && pathname === '/arch/status') {
-    const ao = archObject()
+    // #229：repo 联动；进度（roadmap-superwhale）只对 superwhale 自身有意义，他仓降级 status:null+note
+    const repo = url.searchParams.get('repo') || ''
+    const key = archKeyFor(repo)
+    if (!key) return json(res, 400, { error: `repo 非法：${repo.slice(0, 40)}` })
+    const ao = archObject(key)
     const sourceSha = ao ? ao.sha256 : null
     // 口径写死（dsh 裁决 2）：renders = 成功出图次数（不含缓存命中、不含失败）；ms = 最近一次成功出图的耗时（无成功则 null）
     // bad Map 是进程内负缓存，成功不清它、只清 lastError ⇒ 判 error 必须同时看 bad Map（活实例实读：好稿成功后再 PUT 回
@@ -1575,6 +1631,7 @@ const routes = async (req, res, url) => {
       sourceSha, renderer: ARCH_RENDERER, renderedAt: arch.renderedAt, ms: arch.cache?.ms ?? null, renders: arch.renders,
       lastError: (arch.lastError && arch.lastError.sha === sourceSha) ? arch.lastError : badEntry ? { sha: sourceSha, ...badEntry } : arch.lastError,
       displayedSha: arch.cache?.sha ?? null }   // #121：显示中版本的对象 sha（arch.cache.sha=上次成功出图那版的 sourceSha）；从未成功出图 ⇒ null
+    if (key !== ARCH_KEY) return json(res, 200, { status: null, note: '该仓库不提供进度数据', render })   // #229：他仓无 roadmap 概念
     const rm = db.prepare('SELECT content, sha256, repo_path, updated_at FROM objects WHERE room_id=? AND key=?').get('general', 'roadmap-superwhale')
     // #225/#227-2：个人版 roadmap 未随包不报 503 内部归因句——降级 200，status=null+note（前端按 note 降级显示，不再「—/—（进度信息暂缺…）」）
     if (!rm) {
@@ -1588,9 +1645,11 @@ const routes = async (req, res, url) => {
   // #112 手动重渲：前端要主动刷新（或坏稿重试）时显式触发；鉴权靠全局写面闸（无票 401），不另写。
   // force=true ⇒ 清该 sha 的进程内 badSha 再渲；单槽缓存同 sha 直接回（cached=true），不 force 不重渲
   if (req.method === 'POST' && pathname === '/arch/render') {
-    const o = archObject()
-    if (!o) return json(res, 404, { error: `对象不存在: ${ARCH_KEY}（先 PUT /rooms/general/objects/${ARCH_KEY}）` })
-    const b = await readBody(req, res)   // 可为空体
+    const b = await readBody(req, res)   // 可为空体；#229：可带 repo（缺省 superwhale=legacy 键）
+    const key = archKeyFor(b?.repo || '')
+    if (!key) return json(res, 400, { error: `repo 非法：${String(b?.repo ?? '').slice(0, 40)}` })
+    const o = archObject(key)
+    if (!o) return json(res, 404, { error: `该仓库暂无架构数据（对象 ${key} 不存在；可 PUT /rooms/general/objects/${key} 提供后再试）` })
     // dsh 合并前条件①：force 同清 badSha 与 announced——瞬时失败（超时/ENOMEM）不是渲染器变了，「坏→force→好」这支要能出成功行；
     // force 后再失败重报一次失败行也是正确反馈
     if (b && b.force === true) { arch.bad.delete(o.sha256); arch.announced.delete(o.sha256) }
@@ -1677,6 +1736,30 @@ const routes = async (req, res, url) => {
     const o = db.prepare('SELECT * FROM objects WHERE room_id=? AND key=?').get(rid, 'repos-digest')
     if (!o) return json(res, 200, { repos: [], note: '采集器未跑（deploy/repos/collect.py）' })
     try { return json(res, 200, JSON.parse(o.content)) } catch { return json(res, 500, { error: 'repos-digest 损坏' }) }
+  }
+  // ── #229：仓库配置单一来源（schema v1，dsh 批准 general/card229-repos-config-schema-review-dsh-20261225）──
+  // GET/PUT /repos/config＝单一配置资源（非聚合端点）：设置页「仓库」一节、采集器（#226）、架构图联动（#229）都只读写这里，不设第二源。
+  // GET 只回 tokenRef 名（本就只存名字）；PUT 全量校验（未知字段拒＝明文凭据字段名即 400、tokenRef 只收 env: 引用）后原地覆盖（豁免前缀）。
+  if (req.method === 'GET' && pathname === '/repos/config') {
+    const rid = url.searchParams.get('room') || 'general'
+    const o = db.prepare('SELECT content FROM objects WHERE room_id=? AND key=?').get(rid, 'repos-config')
+    if (!o) return json(res, 200, { v: 1, repos: [], primary: null, note: '未配置仓库' })
+    try { return json(res, 200, JSON.parse(o.content)) } catch { return json(res, 500, { error: 'repos-config 损坏' }) }
+  }
+  if (req.method === 'PUT' && pathname === '/repos/config') {
+    const rid = url.searchParams.get('room') || 'general'
+    const b = await readBody(req, res)
+    const norm = validateReposConfig(b)
+    if (norm.error) return json(res, 400, { error: norm.error })
+    const content = JSON.stringify({ v: 1, repos: norm.repos, primary: norm.primary })
+    const w = mgWrite(b)   // #73：updated_by 票派生（与 objects 写面同口径）
+    const at = now()
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    db.prepare(`INSERT INTO objects(room_id, key, content, updated_at, updated_by, repo_path, sha256, supersedes, claimed_by) VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(room_id, key) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at, updated_by=excluded.updated_by,
+                repo_path=excluded.repo_path, sha256=excluded.sha256, supersedes=excluded.supersedes, claimed_by=excluded.claimed_by`)
+      .run(rid, 'repos-config', content, at, w.by, null, sha256, null, w.claimed)
+    return json(res, 200, { ok: true, config: JSON.parse(content), sha256: sha256.slice(0, 16), updated_at: at, updated_by: w.by })
   }
 
   // ── 账号面（2026-09-23）──────────────────────────────
