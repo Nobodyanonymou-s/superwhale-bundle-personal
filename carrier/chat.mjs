@@ -2064,6 +2064,17 @@ const routes = async (req, res, url) => {
     if (key && req.method === 'PUT') {
       const body = await readBody(req, res)
       if (!body || typeof body.content !== 'string' || !body.content.trim()) return json(res, 400, { error: '缺 content（非空字符串）' })
+      // #230-B（dsh 10548 条3，PERSONAL 门控——团队形态字节不变）：arch-candidate-* 写入加轻量结构闸，
+      //   不过 ⇒ 400 不半图入库（缺字段/非 JSON/形状不对都拒）；不 spawn archify——完整 validate 由生成方自跑。
+      if (PERSONAL && /^arch-candidate-[a-z0-9][a-z0-9._-]{0,63}$/.test(key)) {
+        let cand = null
+        try { cand = JSON.parse(body.content) } catch { cand = null }
+        const shapeOk = !!(cand && typeof cand === 'object' && !Array.isArray(cand)
+          && cand.schema_version === 1 && cand.diagram_type === 'architecture'
+          && Array.isArray(cand.components) && Array.isArray(cand.boundaries) && Array.isArray(cand.connections))
+        if (!shapeOk)
+          return json(res, 400, { error: `candidate 结构不符（须 JSON 且 schema_version=1 ∧ diagram_type=architecture ∧ components/boundaries/connections 为数组）: ${key}` })
+      }
       // #216 动态 PERSONAS 配置写闸（契约 r2）：仅 general/bridge-personas 精确键；admin/ops 且非 scoped/服务票/internal 无头可写，其余 403；其他对象写面不动
       if (roomId === 'general' && key === 'bridge-personas') {
         const okRole = (req.swRole === 'admin' || req.swRole === 'ops') && !req.swScope && !req.swSvc
