@@ -45,6 +45,13 @@
    - 侧车就绪后，面板（`http://127.0.0.1:3180/orchestrator/api/*`，带 `x-orchestrator-request: 1` 头）`PUT /orchestrator/api/settings/source:room` 配房间源（`{"value":{"enabled":true,"config":{"room":"general","router":"dsh","prefix":"","humans":"master","dispatchers":[{"id":"master"}],"requireTicketAuth":true,"reconnectSeconds":3}},"revision":0}`）。
    - 验证：房里 `@dsh 帮我 …` 发出后几秒内 `dsh` 会接活回帖（E2E 链路读数见 NOTICE §随包-2）。提示：`@dsh` 后无回帖且工作台出现「点名未接」=侧车没起或没配好；侧车日志在 `$DSH_HOME/logs/web.log`。
 
+## 8. 架构图（按配置仓 · 启发式自动生成）
+
+- 顶栏 ⚙ 控制台 ·「仓库」一节添加本地仓（绝对路径）并保存后，采集器会自动为该仓生成一张**结构图 candidate**（离线、零 LLM、不执行仓库代码——只读目录/文本/JSON）；架构卡显示「用于架构图」选中的那个仓库。
+- 生成是确定性的：同仓同内容两次生成结果完全相同；采集器每小时（及每次保存配置后）刷新，内容没变不重写。
+- 想要更好的图？架构数据就是普通对象（`arch-candidate-<仓id>`）：人工或 agent 写一份 candidate PUT 上去即覆盖，生成器会让位（不再回写）；删掉对象后下一轮采集会重新生成。
+- 已知边界（如实）：结构图=顶层模块与静态 import 依赖，不是语义架构；GitHub 仓不自动生成（v0.2.x 仅本地仓），agent 生成（B 路线）后续版本提供。
+
 ## 验收记录模板（B4）
 
 - 测试人（是否参与过本项目）：__________

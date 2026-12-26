@@ -14,6 +14,7 @@
 //     （state=closed&sort=updated&direction=desc，50/页、≤3 页、页尾 updated_at<=高水位即停——同 collect.py 限频）。
 //     私有仓：v0.2.1 只支持公开仓 mirror（匿名 clone）；tokenRef 只给 API 面——私有 clone 走不了，写明限制（QUICKSTART）。
 import { execFile } from 'node:child_process'
+import { generateRepoCandidate } from './repos-arch-gen.mjs'   // #230-A：启发式架构 candidate（离线/零 LLM/确定性）
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -25,6 +26,38 @@ const PR_KEEP = 50          // digest prs 截断（承 collect.py dsh 2657 口�
 const PR_CACHE_KEEP = 200   // 本地缓存上限（>digest 截断，diff 判停仍有底）
 const GIT_TIMEOUT_MS = 30_000
 const TOKEN_REF_RE = /^env:([A-Za-z_][A-Za-z0-9_]*)$/
+
+/** #230-A：本地仓架构 candidate 生成（采完 digest 后调用）。
+ * 幂等语义：state 文件记「本生成器上次写的 sha」——生成内容 sha 相同=跳过；既有对象 sha==state=仍是生成稿（可刷新）；
+ * 既有对象 sha!=state=人工/agent 稿（不覆盖——换图=PUT 既有语义，人工稿优先）；无既有对象=首生成。生成失败只记不拦采集。 */
+async function genArchAll(db, dir, repos, at) {
+  const statePath = path.join(dir, 'repos-arch-gen-state.json')
+  let state = {}
+  try { const s = JSON.parse(readFileSync(statePath, 'utf8')); if (s && typeof s === 'object') state = s } catch { /* 首跑空态 */ }
+  let dirty = false
+  for (const repo of repos) {
+    if (repo.kind !== 'local' || !repo.path) continue
+    const key = 'arch-candidate-' + repo.id
+    try {
+      const { candidate, degrade } = generateRepoCandidate(repo.path, { repoId: repo.id })
+      const content = JSON.stringify(candidate, null, 2) + '\n'
+      const sha256 = sha256Hex(content)
+      const prev = db.prepare('SELECT sha256 FROM objects WHERE room_id=? AND key=?').get('general', key)
+      if (prev && prev.sha256 === sha256) continue                                    // same-sha：内容没变，不重写
+      if (prev && state[repo.id] && prev.sha256 !== state[repo.id]) continue          // 既有=人工稿，生成器让位
+      if (prev && !state[repo.id]) continue                                           // 既有对象来历不明（早于生成器）：不动
+      db.prepare(`INSERT INTO objects(room_id, key, content, updated_at, updated_by, repo_path, sha256, supersedes, claimed_by) VALUES(?,?,?,?,?,?,?,?,?)
+                  ON CONFLICT(room_id, key) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at, updated_by=excluded.updated_by,
+                  repo_path=excluded.repo_path, sha256=excluded.sha256, supersedes=excluded.supersedes, claimed_by=excluded.claimed_by`)
+        .run('general', key, content, at, 'repos-arch-gen', null, sha256, null, null)
+      state[repo.id] = sha256
+      dirty = true
+      console.error(`[repos-arch-gen] ${key} ← ${repo.path}（sha ${sha256.slice(0, 12)}${degrade.length ? ' · 降级 ' + degrade.length + ' 项' : ''}）`)
+    } catch (e) { console.error(`[repos-arch-gen] ⚠ ${repo.id}: ${String(e?.message || e).slice(0, 120)}`) }
+  }
+  for (const k of Object.keys(state)) if (!repos.some((r) => r.kind === 'local' && 'arch-candidate-' + r.id === k)) { delete state[k]; dirty = true }
+  if (dirty) { try { writeFileSync(statePath, JSON.stringify(state), 'utf8') } catch (e) { console.error(`[repos-arch-gen] ⚠ state 写失败：${e?.message || e}`) } }
+}
 
 /** git 列表参数执行（异步、超时有界、坏输出不炸进程——错误归到返回值）。 */
 const sh = (args, cwd) => new Promise((resolve) => {
@@ -191,6 +224,7 @@ export function createReposCollector({ db, dir }) {
                   repo_path=excluded.repo_path, sha256=excluded.sha256, supersedes=excluded.supersedes, claimed_by=excluded.claimed_by`)
         .run('general', 'repos-digest', content, at, 'repos-collector', null, sha256, null, null)
       try { writeFileSync(prCachePath, JSON.stringify(cache), 'utf8') } catch (e) { console.error(`[repos-collect] ⚠ PR 缓存写失败：${e?.message || e}`) }
+      await genArchAll(db, dir, repos, at)   // #230-A：本地仓架构 candidate（同 sha 不重写、人工稿不覆盖、失败不拦采集）
       console.error(`[repos-collect] digest → general/repos-digest（${entries.length} 仓 · PR ${Math.min(cache.prs.length, PR_KEEP)} 条 · raw ${rawN}${errors.length ? ` · 采错 ${errors.length}` : ''}）`)
       return { ok: true, repos: entries.length, errors }
     } finally { running = false }
