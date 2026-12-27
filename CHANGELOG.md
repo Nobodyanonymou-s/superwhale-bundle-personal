@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.5] - 2026-12-27
+
+- 变基/合并 blueprint main `ccbb75a`（#230-B 个人控制台每仓「agent 生成」钮，保留）：重建 workbench 359,348 B（sha256 `251c7233b82f8533…`），同时含 #233 Superagent 设置；#230-B 的按钮在 `openAgent && canCreateAgent` 时显示，默认关不出现。
+
 ## [0.2.4] - 2026-12-27
 
 ### 个人控制台新增 Superagent 设置（#233）
