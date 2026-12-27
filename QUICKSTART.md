@@ -3,11 +3,11 @@
 目标：未装过 SuperWhale 的机器上，15 分钟内用预构建产物装好并打开个人工作台（右侧 5 卡在）。
 
 1. 准备 dsh（`dsh --version` 确认；`engines.dsh ^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1`——0.3.0-rc.4 与 0.4.0-rc.1 已适配（0.4.0-rc.1 需 Node >= 24.22.3））。`node >= 22.19.0`。
-2. 取本包：`superwhale-bundle-personal-0.2.6.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
+2. 取本包：`superwhale-bundle-personal-0.2.7.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
 3. 两步安装（不要用 git 源装，预构建产物不需 `prepare`）：
    ```
    dsh plugin --profile web add ./vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-   dsh plugin --profile web add ./superwhale-bundle-personal-0.2.6.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.7.tgz
    ```
 4. 起 web profile（个人版默认 `PERSONAL=1`；数据默认 `~/.superwhale/chat.db`）：
    ```
@@ -20,10 +20,10 @@
 5. 浏览器打开该 `<port>` URL；确认：无房间切换/成员面板（个人裁剪），右侧 5 张卡（项目看板/仓库/archify 等）在，能发一条消息。
 6. 仓库卡自动采集（v0.2.1 起随包，无需手工）：工作台设置页「仓库」一节添加仓库（本地路径或 GitHub slug，可选 `tokenRef: env:名字` 引用——明文不入库）后自动采集；`PUT /repos/config` 保存即触发（数秒出数），之后每小时自动采一次（`SUPERWHALE_REPOS_COLLECT_S` 可调）。也可直接 `curl -X PUT <port>/repos/config -d '{"v":1,"repos":[{"id":"my-repo","kind":"local","path":"/abs/path/to/repo"}],"primary":"my-repo"}'`。
 7. （可选）@agent 唤起——dsh-superagent 侧车（v0.2.1 起随包；**#231 起默认随包自动装**——web 载体首启即自动完成「建档+装包+机器配置」，下面第一步通常无需手工）：
-   - **自动装（#231 起，无需手工）**：起 web profile（第 4 步）后载体首启自动建专用 profile `superagent` 并装入 fork（`vendor/dsh-superagent-sw-0.1.0-6930d37.tgz`）+ 代写机器配置（stateDir 缺省 `~/.superwhale/superagent-state/orchestrator`、webserver `127.0.0.1:3180`）。装过即跳过（幂等）；失败不拦载体启动（日志一行 `⚠ #231 自动装…失败`）。手工兜底（自动装失败时）：
+   - **自动装（#231 起，无需手工）**：起 web profile（第 4 步）后载体首启自动建专用 profile `superagent` 并装入 fork（`vendor/dsh-superagent-sw-0.1.0-5d2d9bb.tgz`）+ 代写机器配置（stateDir 缺省 `~/.superwhale/superagent-state/orchestrator`、webserver `127.0.0.1:3180`）。装过即跳过（幂等）；失败不拦载体启动（日志一行 `⚠ #231 自动装…失败`）。手工兜底（自动装失败时）：
      ```
      dsh --profile superagent --from-default-profile web --dump-config >/dev/null
-     dsh plugin --profile superagent add ./vendor/dsh-superagent-sw-0.1.0-6930d37.tgz
+     dsh plugin --profile superagent add ./vendor/dsh-superagent-sw-0.1.0-5d2d9bb.tgz
      ```
    - 要改机器配置（stateDir/端口）：编辑 `$DSH_HOME/profiles/superagent/cordis.patch.yml` 对应条目整块覆写。**注意**：新建档模板是封闭空数组 `[]`——把 `[]` 原地替换成条目列表，直接在 `[]` 后面接块式条目会让侧车起不来（YAML「document separator」解析错；自动装即按安全写法代写）：
      ```yaml
@@ -45,6 +45,7 @@
      ```
    - **配房间源（必经——不配则 `@dsh` 不会派单**：房间源缺省 `router:"router"` 对不上 `@dsh` 寻址，消息被静默跳过、派单不发生）：面板 `PUT http://127.0.0.1:3180/orchestrator/api/settings/source:room`（带 `x-orchestrator-request: 1` 头）载荷 `{"value":{"enabled":true,"config":{"room":"general","router":"dsh","prefix":"","humans":"master","dispatchers":[{"id":"master"}],"requireTicketAuth":true,"reconnectSeconds":3}},"revision":0}`。
    - 验证：房里 `@dsh 帮我 …` 发出后几秒内 `dsh` 会接活回帖（E2E 链路读数见 NOTICE §随包-2；侧车日志 `dispatch-audit … "decision":"admitted","reason":"dispatcher_whitelist"` 即派单生效）。提示：`@dsh` 后无 dispatch-audit 行=房间源没配（上一条必经）；出现「点名未接」=侧车没起或没配好；侧车日志在 `$DSH_HOME/logs/web.log`。
+   - **#235 人设 / 系统提示词 agent**：在 `⚙ 控制台 → Agent` 建号表单填「人设 / 系统提示词」再建号（已建 agent 可在同一处列表里保存设定）。之后：① 直接 `@<agent名> …`——superagent room source 会识别该 agent，工单 worker 的系统提示追加其 persona；② 也可以 `@dsh` 让 superagent 从候选的 `available_workers` 里选一个已注册 persona agent 作为本票 worker。回帖仍由侧车账户 `dsh` 发出，权限/报告规则不变。
 
 ## 8. 架构图（按配置仓 · 启发式自动生成）
 

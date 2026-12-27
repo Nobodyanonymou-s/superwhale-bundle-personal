@@ -45,4 +45,5 @@ bash verify-release.sh   # B2/B3 预构建产物两步装 + list/manifest 对齐
 
 ## 读数（#232 / v0.2.3）
 
-- DSH 0.4.0-rc.1 适配：`engines.dsh` 增补 `^0.4.0-rc.1`；vendor superagent 更新为 `6930d37`（Windows `stateDir` 路径 schema + 0.4 主 Session `tools.restrict` 过滤 `pwsh`）；自动装改用当前 DSH 的 `lib/bin.js` + Electron-as-Node，不再依赖 PATH 旧 `dsh`。
+- DSH 0.4.0-rc.1 适配：`engines.dsh` 增补 `^0.4.0-rc.1`；vendor superagent 更新为 `5d2d9bb`（Windows `stateDir` 路径 schema + 0.4 主 Session `tools.restrict` 过滤 `pwsh` + #235 agent 人设/worker）；自动装改用当前 DSH 的 `lib/bin.js` + Electron-as-Node，不再依赖 PATH 旧 `dsh`。
+- v0.2.7（#235）：控制台新建 agent 可填人设 / 系统提示词（`persona`，≤8000 字），已建 agent 可编辑；`@<agent名>` 直接调用，worker 系统提示带该 persona；orchestrator 可通过 `available_workers` / `worker_agent` 指定 persona agent 做本票 worker。

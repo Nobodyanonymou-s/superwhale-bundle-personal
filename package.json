@@ -1,6 +1,6 @@
 {
   "name": "superwhale-bundle-personal",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "SuperWhale 个人版 bundle：团队页功能 + 去多人裁剪 + 周边插件（非上游、非官方）",
   "license": "Apache-2.0",
   "type": "module",

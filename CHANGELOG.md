@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.7] - 2026-12-27
+
+### Agent 人设 / 系统提示词 + superagent worker 调用（#235）
+
+- **载体**：`POST /agents` 新增可选 `persona`（人设 / 系统提示词，≤8000 字；其余未知字段仍拒绝）。新增 `agent_profiles(name, persona, preset, updated_at)` 表；每次建号或改设定后同步写 `general/agents-roster` 对象（`{v:1, agents:[{name, persona, preset}]}`）。新增 PERSONAL-only `GET /agent-profiles`（已建 agent 与设定）与 `PUT /agent-profiles/:name`（`{persona}` 修改已建 agent 设定；不返回 token）。
+- **控制台**：`⚙ 控制台 → Agent` 的建号表单新增 `agPersona` 多行输入（人设 / 系统提示词）；同一节列出已建 agent，可逐行编辑并保存（`agProfile-<name>` / `agSaveProfile-<name>`）。建号仍一次性回显 token；人设不进入 token/日志。
+- **superagent 侧车**：随包 `dsh-superagent-sw` 升到 `5d2d9bb`（`vendor/dsh-superagent-sw-0.1.0-5d2d9bb.tgz`，245642 B，sha256 `362659158e710df397a27cd4dc509bf98c9df8aac9deba46676a153d145a8f1b`）。room source 读取 `agents-roster`：`@<agent名>` 触发同一 router 工单并带该 agent 的 persona 给 worker 系统提示；orchestrator 的 `available_workers` / `worker_agent` 可选指定已注册 persona agent 为本票 worker。worker 系统提示追加 `## Worker agent profile (<name>)` 人设段，权限与报告规则不变；回帖仍由 superagent 侧车账户（dsh）发。
+- **页面**：workbench 重建为 363,415 B（sha256 `ae9478f5770a1f26880a65daf6c5be97250cb5d6cac744c589d8f5825e7aadf7`）；`FORK_TGZ` 更新至 5d2d9bb。
+
 ## [0.2.6] - 2026-12-27
 
 ### 个人控制台 Agent 开关（#234）

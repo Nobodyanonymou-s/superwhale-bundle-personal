@@ -265,6 +265,8 @@ const OPEN_AGENT_CREATORS = new Set(String(process.env.SW_OPEN_AGENT_CREATORS ||
 const OPEN_AGENT_PRESET_RE = /^[a-z0-9][a-z0-9-]*$/   // 官方 PRESET_ID（dsh 0.2.2 dsh-agent-preset；O0 r5）
 const OPEN_AGENT_PRESETS = new Set(String(process.env.SW_OPEN_AGENT_PRESETS || 'standard,ptc,minimal,cordis').split(',').map(s => s.trim()).filter(p => p && OPEN_AGENT_PRESET_RE.test(p)))
 const OPEN_AGENT_NAME_RE = /^[a-z][a-z0-9-]{1,31}$/
+// #235：agent 人设 / 系统提示词（存在 agent_profiles；随 agents-roster 对象交给 superagent 侧车）。
+const AGENT_PERSONA_MAX = 8000
 const OPEN_CARD_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const OPEN_CARD_MAX_BYTES = 64 * 1024
 const openNum = (k, dft) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : dft }
@@ -386,13 +388,17 @@ const openSurface = async (req, res, url, pathname, q) => {
       { limit: OPEN_AGENT_RPM, window_s: 60, retry_after_s: b.retryAfter })
     const body = await readBody(req, res)
     if (!body || typeof body !== 'object' || Array.isArray(body)) return deny(400, '请求体须为 JSON 对象', 'bad_body', caller)
-    const extra = Object.keys(body).filter(k => !['name', 'preset', 'room_id', 'new_room'].includes(k))
+    // #235：persona 是显式白名单字段；其余未知字段仍 400，防止把 token/别的凭据混进来。
+    const extra = Object.keys(body).filter(k => !['name', 'preset', 'room_id', 'new_room', 'persona'].includes(k))
     if (extra.length) return deny(400, `不允许多余字段: ${extra.join(',')}`, 'field_not_allowed', caller)
     const name = typeof body.name === 'string' ? body.name : ''
     if (!OPEN_AGENT_NAME_RE.test(name)) return deny(400, 'name 须小写 slug ^[a-z][a-z0-9-]{1,31}$', 'bad_name', caller)
     const preset = typeof body.preset === 'string' ? body.preset : ''
     if (!OPEN_AGENT_PRESET_RE.test(preset) || !OPEN_AGENT_PRESETS.has(preset))
       return deny(400, `preset 不合法（须官方 PRESET_ID 且 ∈ SW_OPEN_AGENT_PRESETS 白名单: ${[...OPEN_AGENT_PRESETS].join(',')}）`, 'preset_not_allowed', caller)
+    const persona = body.persona === undefined || body.persona === null ? '' : body.persona
+    if (typeof persona !== 'string') return deny(400, 'persona 须为字符串（人设 / 系统提示词）', 'bad_persona', caller)
+    if ([...persona].length > AGENT_PERSONA_MAX) return deny(400, `persona 超 ${AGENT_PERSONA_MAX} 字`, 'bad_persona', caller)
     const hasRoom = body.room_id !== undefined && body.room_id !== null && body.room_id !== ''
     const hasNew = body.new_room !== undefined && body.new_room !== null
     if (hasRoom === hasNew) return deny(400, 'room_id 与 new_room 须恰给一个', 'room_choice_invalid', caller)
@@ -423,6 +429,8 @@ const openSurface = async (req, res, url, pathname, q) => {
       }
       db.prepare('INSERT INTO accounts(name, token, role, created_at, created_by) VALUES(?,?,?,?,?)').run(name, tokHash(tok), 'member', at, caller.who)
       db.prepare('INSERT OR IGNORE INTO members(room_id, name, joined_at) VALUES(?,?,?)').run(roomId, name, at)
+      db.prepare(`INSERT INTO agent_profiles(name, persona, preset, updated_at) VALUES(?,?,?,?)
+        ON CONFLICT(name) DO UPDATE SET persona=excluded.persona, preset=excluded.preset, updated_at=excluded.updated_at`).run(name, persona, preset, at)
       if (!allow(201, caller, fields_hash, `agent:${name}/room:${roomId}`)) throw new Error('open_audit allow insert failed')
     })
     if (!tx.ok) {
@@ -430,7 +438,8 @@ const openSurface = async (req, res, url, pathname, q) => {
         scope: null, decision: 'deny', reason: 'tx_or_audit_failed', http_status: 503, fields_hash, auth_by: caller.who })
       return json(res, wrote ? 503 : 503, { error: 'create agent failed（fail-closed；事务已整滚）', reason: 'tx_or_audit_failed' })
     }
-    return json(res, 201, { ok: true, agent: { name, preset, room_id: roomId, role: 'member' }, token: tok })
+    try { syncAgentsRoster() } catch (e) { console.error('[carrier-chat] agents-roster 同步失败：', e?.message || e) }
+    return json(res, 201, { ok: true, agent: { name, preset, room_id: roomId, role: 'member', persona }, token: tok })
   }
 
   // ── O2: /open/v1 单房消息读/写 + 审计查询 ──
@@ -716,6 +725,32 @@ db.exec(`
     decided_by TEXT NOT NULL, event_at TEXT NOT NULL, recorded_at TEXT NOT NULL
   );
 `)
+// #235：agent 人设 / 系统提示词。accounts 仍只存身份；设定单独一表，可随 agent 增改而不动票面。
+db.exec(`CREATE TABLE IF NOT EXISTS agent_profiles(
+  name TEXT PRIMARY KEY, persona TEXT NOT NULL DEFAULT '', preset TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL
+)`)
+const agentProfileRows = () => db.prepare(`SELECT a.name, a.role, a.revoked, a.created_at,
+  COALESCE(p.persona, '') AS persona, COALESCE(p.preset, '') AS preset, p.updated_at AS profile_updated_at
+  FROM accounts a LEFT JOIN agent_profiles p ON p.name=a.name
+  WHERE a.role='member' AND a.revoked=0 ORDER BY a.created_at, a.name`).all()
+const setAgentPersona = (name, persona) => {
+  const at = now()
+  db.prepare(`INSERT INTO agent_profiles(name, persona, preset, updated_at) VALUES(?,?,'',?)
+    ON CONFLICT(name) DO UPDATE SET persona=excluded.persona, updated_at=excluded.updated_at`).run(name, persona, at)
+  return at
+}
+/** 把已建 agent 的设定写成 general/agents-roster 对象；superagent 侧车读它决定可直接 @ 的 agent 和 worker 人设。 */
+function syncAgentsRoster() {
+  const agents = agentProfileRows().map(r => ({ name: r.name, persona: String(r.persona || ''), preset: String(r.preset || '') }))
+  const content = JSON.stringify({ v: 1, agents })
+  const sha = createHash('sha256').update(content).digest('hex')
+  const at = now()
+  db.prepare(`INSERT INTO objects(room_id, key, content, updated_at, updated_by, repo_path, sha256, supersedes, claimed_by)
+    VALUES('general','agents-roster',?,?,'system',NULL,?,NULL,NULL)
+    ON CONFLICT(room_id, key) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at,
+      updated_by=excluded.updated_by, sha256=excluded.sha256, supersedes=NULL`).run(content, at, sha)
+}
+try { syncAgentsRoster() } catch (e) { console.error('[carrier-chat] agents-roster 初始同步失败：', e?.message || e) }
 const EDD_MULTIPLIER = { simple: 1.0, complex: 1.5, high: 2.5 }   // 乘数表 v1
 const EDD_CX_LABEL = { '1': '简单', '1.5': '复杂', '2.5': '高复杂' }
 const eddEnabled = () => db.prepare('SELECT value FROM kv WHERE key=?').get('edd.enabled')?.value === '1'
@@ -1593,6 +1628,25 @@ const routes = async (req, res, url) => {
       return json(res, 200, { ok: true, openAgent: openAgentEnabled() })
     }
     return json(res, 405, { error: 'method not allowed' })
+  }
+  // #235：个人控制台读/改已建 agent 的人设（系统提示词）；只读控制面，不持有任何 token。
+  if (PERSONAL && pathname === '/agent-profiles') {
+    if (req.method !== 'GET') return json(res, 405, { error: 'method not allowed' })
+    return json(res, 200, { ok: true, agents: agentProfileRows().map(r => ({
+      name: r.name, persona: r.persona, preset: r.preset, created_at: r.created_at, updated_at: r.profile_updated_at || null,
+    })) })
+  }
+  const apm = PERSONAL && pathname.match(/^\/agent-profiles\/([a-z][a-z0-9-]{1,31})$/)
+  if (apm) {
+    if (req.method !== 'PUT') return json(res, 405, { error: 'method not allowed' })
+    const acct = db.prepare("SELECT name FROM accounts WHERE name=? AND role='member' AND revoked=0").get(apm[1])
+    if (!acct) return json(res, 404, { error: `agent 不存在: ${apm[1]}` })
+    const b = await readBody(req, res)
+    if (!b || typeof b.persona !== 'string') return json(res, 400, { error: 'persona 须为字符串（人设 / 系统提示词）' })
+    if ([...b.persona].length > AGENT_PERSONA_MAX) return json(res, 400, { error: `persona 超 ${AGENT_PERSONA_MAX} 字` })
+    setAgentPersona(apm[1], b.persona)
+    try { syncAgentsRoster() } catch (e) { console.error('[carrier-chat] agents-roster 同步失败：', e?.message || e) }
+    return json(res, 200, { ok: true, agent: { name: apm[1], persona: b.persona } })
   }
 
   // ── B1 §1 个人形态早退（#52 去多人裁剪层，2026-12-05）：路由级 404，先于鉴权/读 body——路由不存在，不是权限拒绝 ──
