@@ -22,9 +22,11 @@ superwhale-bundle-personal — NOTICE
      schemastery `>=3.18.5-alpha.1 <4`（cc-local 12-06 签）；room Source + 最小 Channel，不触 fork core
    - 形态（个人版）：独立 dsh profile `superagent`（专用进程——fork 改进程级 PATH/git 设置需独立重启）+
      `SUPERWHALE_URL` 指个人载体 + `SUPERWHALE_TOKEN_FILE` 指向 O1 建号（POST /agents）产出的一次性 token 文件；
-     安装/配置步骤见 QUICKSTART §3
-   - E2E（v0.2.1 组装）：@dsh → mentions resolved:true + authKind=account → fork 房间源 following #general as dsh →
-     dispatch-audit `ticket_verified:true, decision:admitted, reason:dispatcher_whitelist`（LLM 段需干净机配 DEEPSEEK 钥匙闭环）
+     **#231 起默认随包自动装**（载体首启自动建档+装包+写机器配置，幂等；失败不拦载体启动）；
+     安装/配置/启动步骤见 QUICKSTART §7（含 `SW_SA_PANEL=1` 面板开关与房间源必经两注）
+   - E2E（v0.2.1 组装；#231 批自动装复验同链）：@dsh → mentions resolved:true + authKind=account → fork 房间源
+     following #general as dsh → 面板 PUT source:room（router=dsh）→ dispatch-audit
+     `ticket_verified:true, decision:admitted, reason:dispatcher_whitelist`（LLM 段需干净机配 DEEPSEEK 钥匙闭环）
 
 ## 本版未纳入的组件（如实声明）
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]（#231 fix-forward；版本号待 master 定）
+
+### dsh-superagent-sw 默认随包自动装/启用 + 文档校准（master 2026-12-27 10622 两裁；0.4.0 适配归桌面端 #232 口径）
+
+- **自动装（`lib/index.js` `ensureSuperagentSidecar()`）**：个人形态 web 载体首启（`PERSONAL !== '0'`，同 loadCarrier 判定）检测专用 profile `superagent` 未装 fork ⇒ 自动 `--from-default-profile web` 建档 + `dsh plugin add` 装 fork + 代写机器配置（stateDir 缺省 `~/.superwhale/superagent-state/orchestrator`、webserver `127.0.0.1:3180`）。fire-and-forget 不拦载体启动；幂等（装过即跳过）；团队形态不装（团队侧车走部署仓自己的形态）。
+- **修坑（自动装第一版实抓）**：机器配置写入用 `[]` 占位**原地展开**条目（`readFileSync`+`writeFileSync`），不再盲 `appendFileSync`——档模板 `cordis.patch.yml` 是封闭空数组 `[]`，直接在后面接块式条目 = 第二份文档无分隔符，侧车 boot 即 `YAMLException: end of the stream or a document separator is expected`（QUICKSTART §7 旧文「底部追加」同坑，一并校准为安全写法）。
+- **文档校准**：QUICKSTART §7 重写（自动装默认 + 手工兜底两步 + **`SW_SA_PANEL=1` 面板 API 挂载开关**——不带则 `/orchestrator/api/*` 404（fork `apply()` 口径）+ **房间源 PUT 必经**——缺省 `router:"router"` 对不上 `@dsh`、不配则静默不派单 + `[]` 写法注意）；QUICKSTART:5 engines 补全 `^0.2.1-rc.4 || ^0.3.0-rc.4` + 0.4.0 未适配注；QUICKSTART:6/§3 版本 0.2.0→0.2.1、reme 从包内 `vendor/` 解出；README:9/37 版本与「未纳入」时点注记；NOTICE §随包-2 形态/E2E 行（QUICKSTART §3→§7 指针笔误一并更正）。
+- **E2E（dsh 0.2.2-rc.5 镜像一次性容器，`sw-dev/.tools/out/card224-repro/pack231/`）**：自动装 6/6（boot 不受影响/`#231 已自动装入` 行/superagent 档清单 `dsh-superagent-sw@0.1.0` 在列/机器配置 stateDir 条目/幂等二启 0 重装/features 八键）+ 消费链全通（侧车 boot「room Source following #general as dsh」→ 面板 PUT source:room 200 `saved:true` → @dsh `resolved:true + auth_kind:account + auth_by:master` → **`dispatch-audit seq:7 ticket_verified:true decision:admitted reason:dispatcher_whitelist`**；面板 state 200 / 无头 403 sameOrigin 负对照）。`verify-release.sh` 增 3.12–3.15 自动装断言（首启完成行/superagent 档清单/stateDir 条目/`[]` 零残留）。
+- 版本号与发布节奏：与 #230 同批或分批、tag 号均待 master 定（本卡不自行发版）。
+
 ## [0.2.1] - 2026-12-26
 
 ### 个人版功能缺失修复批（tooling-req #224/#225/#225-229 六卡同批；复现基 v0.2.0，原档 `general/personal-v020-repro-cc-dev-20261226`）

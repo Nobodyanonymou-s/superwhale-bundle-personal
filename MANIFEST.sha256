@@ -5,10 +5,10 @@
 #   peerDependencies 仍 @deepseek-ai/schemastery: 3.18.5（精确；0.3.0 ~3.20.1 下报 missing peer 警告，运行见 #221 报告）
 # dsh-superagent-sw-0.1.0-1756eb0.tgz · 244027 B · 来源=fork 仓 dsh-superagent-sw@1756eb0（#110/#125 适配结论：
 #   peer 放宽 cordis >=4.0.5-alpha.1 <5 / schemastery >=3.18.5-alpha.1 <4；engines.dsh ^0.2.1-alpha.2）
-#   v0.2.1 随包（#224-3）：独立 profile superagent 形态，见 NOTICE §随包-2 与 QUICKSTART §3；
-#   tarball 自带 LICENSE（MIT）、未携带 NOTICE.md（fork files 缺口，见 NOTICE 如实声明）
-# LICENSE=Apache-2.0；NOTICE=上游/周边组件钉版与随包/未纳入声明（随包 files 携带）
+#   v0.2.1 随包（#224-3）：独立 profile superagent 形态，#231 起默认随包自动装，见 NOTICE §随包-2 与 QUICKSTART §7
+#   （原 §3 指针系笔误、#231 校准）；tarball 自带 LICENSE（MIT）、未携带 NOTICE.md（fork files 缺口，NOTICE 如实声明）
+# LICENSE=Apache-2.0；NOTICE=上游/周边组件钉版与随包/未纳入声明（随包 files 携带；NOTICE 指纹随 #231 文档校准更新）
 c76eeecca11e61d5c327193e80c5d6440161de8f59c4f4323958978fcbc58e3e  vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
 e16f877f1f7a2338da8cbe1501202b154d582d8c3ab4700065a1fae7fabd08b6  vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz
 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
-37ca218f0c244fc156cb6acd2faffdff448e04baf95b9ca7a41cf44d0bc6df04  NOTICE
+01fbc6e83a97c196695313a3e84c8489f5da05fdb7c1d821df0260dcd8b8b138  NOTICE

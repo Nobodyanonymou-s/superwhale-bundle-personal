@@ -6,7 +6,7 @@
 
 ```
 dsh plugin --profile <p> add ./vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile <p> add ./superwhale-bundle-personal-0.2.0.tgz    # 或目录（预构建 tarball 优先）
+dsh plugin --profile <p> add ./superwhale-bundle-personal-0.2.1.tgz    # 或目录（预构建 tarball 优先）
 ```
 
 **为什么不是一步**：bundle 的 `package.json` 刻意不带 `dependencies`——pnpm 对 tarball 依赖里的 `file:` 路径解析到 profile 安装目录而非包内（实测 dsh 0.2.1-rc.4 `dsh plugin add` 必 ENOENT，属 pnpm 对 tarball 依赖的既定行为），所以依赖件随包放在 `vendor/`、装 bundle 前先装 lite。reme-lite 未上 npm（404），故走 tarball 锁 commit+sha256。
@@ -34,7 +34,7 @@ bash verify-release.sh   # B2/B3 预构建产物两步装 + list/manifest 对齐
 
 - **B0（dsh 0.2.1-rc.4，2026-12-04/05）**：远端 main `db1360e`；manifest=`package.json`（`dsh.bundle.patch`）；bundle 不嵌套 dependencies；`cordis.patch.yml` 顶层数组[]；vendor+MANIFEST；`verify-b0.sh` 3/3 PASS。
 - **B1（2026-12-05，`dcd4ade`→`66424e9` 已合 blueprint main）**：`PERSONAL` 单一来源 + 路由级 404 + 工作台条件渲染；test-personal-mode 36/36、fixtures personal 24/0；生产 general 13/test 8 复核已闭（见 #52 卡）。
-- **B2（2026-12-22 定版批）**：reme-lite 0.6.0（cf98b76 / sha256 `c76eeecca11e61d5…`；engines.dsh 并集 `^0.2.1-alpha.2 || ^0.3.0-rc.4`）随包；memory_search 锚；dsh-superagent **未纳入**（#110 S0 未过，见 NOTICE）；载体插件三约束见 `verify-release.sh` 读数。
+- **B2（2026-12-22 定版批）**：reme-lite 0.6.0（cf98b76 / sha256 `c76eeecca11e61d5…`；engines.dsh 并集 `^0.2.1-alpha.2 || ^0.3.0-rc.4`）随包；memory_search 锚；dsh-superagent **未纳入**（#110 S0 未过，见 NOTICE；**此为 v0.2.0 时点记录——v0.2.1 起已随包 #224-3、#231 起默认随包自动装**）；载体插件三约束见 `verify-release.sh` 读数。
 - **B3（2026-12-22 定版批）**：`pnpm pack` 预构建 tarball（无 prepare）；装后 `dsh plugin --profile <p> list --json` 与 manifest 对齐；LICENSE/NOTICE/上游 pin 齐。
 - **B4**：自动环境自测见 `verify-release.sh`；**「未参与过的人 15 分钟 quickstart」待真实新人验收**（本批不自证，留给 dsh/cc-local 指定人）。
 

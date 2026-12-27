@@ -102,6 +102,12 @@ fi
 if [ -n "$DTOK" ]; then
   echo DSH_FALLBACK=$(curl --noproxy "*" -s -m 5 -L -c /tmp/jar -b /tmp/jar -o /tmp/dsh.html -w "%{http_code}/%{size_download}" "http://127.0.0.1:3199/?token=$DTOK")
 fi
+# #231 默认随包自动装（web 载体首启触发）：等完成行（建档+装包+机器配置，最长 200s）→ 档清单/机器配置断言
+for i in $(seq 1 200); do grep -qE "#231: dsh-superagent-sw 已自动装入|#231 自动装 dsh-superagent-sw 失败" /tmp/web.log 2>/dev/null && break; kill -0 $W 2>/dev/null || break; sleep 1; done
+echo SA231_LINE=$(grep -c "#231: dsh-superagent-sw 已自动装入" /tmp/web.log || true)
+echo SA231_LIST=$(dsh plugin --profile superagent list 2>&1 | grep -c "dsh-superagent-sw" || true)
+echo SA231_STATEDIR=$(grep -c "    stateDir:" "$DSH_HOME/profiles/superagent/cordis.patch.yml" 2>/dev/null || true)
+echo SA231_BRACKET=$(grep -c "^\[\]$" "$DSH_HOME/profiles/superagent/cordis.patch.yml" 2>/dev/null || true)
 kill $W 2>/dev/null || true
 sleep 0.4
 echo CLOSED_LOG=$(grep -c "superwhale-carrier] 已关闭" /tmp/web.log || true)
@@ -124,6 +130,11 @@ echo "$FALLBACK" | grep -q '^200/' && ok "3.9 不抢 fallback：dsh web 首页�
 eq "3.10 插件 dispose 关闭（已关闭日志 1）" "$(sed -n 's/^CLOSED_LOG=//p' "$OUT/boot.out" | head -1)" 1
 # 源码断言：插件零 webServer 注册/fallback 占用
 if grep -q "registerFallback\|webServer.register\|webServer.registerUpgrade" lib/index.js; then ok "3.11 源码零 webServer.register/registerUpgrade/registerFallback" 0; else ok "3.11 源码零 webServer.register/registerUpgrade/registerFallback" 1; fi
+# #231 默认随包自动装断言（改前断言：无此行——0.2.1 verify-release 35 项口径；#231 批新增四项）
+eq "3.12 #231 自动装首启完成行恰 1（web boot 触发、装进专用 superagent 档）" "$(sed -n 's/^SA231_LINE=//p' "$OUT/boot.out" | head -1)" 1
+eq "3.13 #231 superagent 档插件清单含 dsh-superagent-sw" "$(sed -n 's/^SA231_LIST=//p' "$OUT/boot.out" | head -1)" 1
+eq "3.14 #231 机器配置 stateDir 条目恰 1（代写默认值）" "$(sed -n 's/^SA231_STATEDIR=//p' "$OUT/boot.out" | head -1)" 1
+eq "3.15 #231 模档 [] 占位零残留（原地展开写法——盲 append 会致侧车 YAML 解析炸）" "$(sed -n 's/^SA231_BRACKET=//p' "$OUT/boot.out" | head -1)" 0
 
 echo "SUMMARY PASS=$((total-fail)) FAIL=$fail (total=$total)"
 exit $fail
