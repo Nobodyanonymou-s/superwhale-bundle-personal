@@ -3,11 +3,11 @@
 目标：未装过 SuperWhale 的机器上，15 分钟内用预构建产物装好并打开个人工作台（右侧 5 卡在）。
 
 1. 准备 dsh（`dsh --version` 确认；`engines.dsh ^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1`——0.3.0-rc.4 与 0.4.0-rc.1 已适配（0.4.0-rc.1 需 Node >= 24.22.3））。`node >= 22.19.0`。
-2. 取本包：`superwhale-bundle-personal-0.2.7.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
+2. 取本包：`superwhale-bundle-personal-0.2.8.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
 3. 两步安装（不要用 git 源装，预构建产物不需 `prepare`）：
    ```
    dsh plugin --profile web add ./vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile web add ./superwhale-bundle-personal-0.2.7.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.8.tgz
    ```
 4. 起 web profile（个人版默认 `PERSONAL=1`；数据默认 `~/.superwhale/chat.db`）：
    ```
@@ -47,12 +47,13 @@ dsh plugin --profile web add ./superwhale-bundle-personal-0.2.7.tgz
    - 验证：房里 `@dsh 帮我 …` 发出后几秒内 `dsh` 会接活回帖（E2E 链路读数见 NOTICE §随包-2；侧车日志 `dispatch-audit … "decision":"admitted","reason":"dispatcher_whitelist"` 即派单生效）。提示：`@dsh` 后无 dispatch-audit 行=房间源没配（上一条必经）；出现「点名未接」=侧车没起或没配好；侧车日志在 `$DSH_HOME/logs/web.log`。
    - **#235 人设 / 系统提示词 agent**：在 `⚙ 控制台 → Agent` 建号表单填「人设 / 系统提示词」再建号（已建 agent 可在同一处列表里保存设定）。之后：① 直接 `@<agent名> …`——superagent room source 会识别该 agent，工单 worker 的系统提示追加其 persona；② 也可以 `@dsh` 让 superagent 从候选的 `available_workers` 里选一个已注册 persona agent 作为本票 worker。回帖仍由侧车账户 `dsh` 发出，权限/报告规则不变。
 
-## 8. 架构图（按配置仓 · 启发式自动生成）
+## 8. 架构图（按配置仓 · agent 绘制）
 
-- 顶栏 ⚙ 控制台 ·「仓库」一节添加本地仓（绝对路径）并保存后，采集器会自动为该仓生成一张**结构图 candidate**（离线、零 LLM、不执行仓库代码——只读目录/文本/JSON）；架构卡显示「用于架构图」选中的那个仓库。
-- 生成是确定性的：同仓同内容两次生成结果完全相同；采集器每小时（及每次保存配置后）刷新，内容没变不重写。
-- 想要更好的图？架构数据就是普通对象（`arch-candidate-<仓id>`）：人工或 agent 写一份 candidate PUT 上去即覆盖，生成器会让位（不再回写）；删掉对象后下一轮采集会重新生成。
-- 已知边界（如实）：结构图=顶层模块与静态 import 依赖，不是语义架构；GitHub 仓不自动生成（v0.2.x 仅本地仓），agent 生成（B 路线）后续版本提供。
+- 顶栏 ⚙ 控制台 ·「仓库」一节添加/修改仓库（`primary` 即「用于架构图」）并保存后，载体自动向 `@dsh` 发一条 `[arch-gen]` 任务（前提：已配置 `dsh` agent 与 superagent 侧车、房间源已按 §7 配好）；agent 只读仓库、先跑 archify validate，再 PUT `general/arch-candidate-<仓id>`（`by=dsh`）。完成后架构卡自动刷新。
+- **不再用规则启发式**：`repos-collect.mjs` 不再自动生成结构图。启动时若已有仓库配置但只有旧 `repos-arch-gen` 稿（或无稿），启动 12s 后自动补触发一次 agent；旧启发式稿在触发成功后清除。
+- 不重复触发：已有 agent 稿且仓库配置未变时，保存/启动都不必重画；控制台每仓的「agent 生成」按钮可手动重画（同仓 20s 冷却）；架构卡显示「架构图：agent (dsh) 绘制 / 旧规则启发式（待 agent 重画）」。
+- 若 superagent 未连接或没有 `dsh` agent：配置照常保存、采集照常跑；保存提示会写明「架构图：未触发原因」，配置好侧车后点「agent 生成」重试即可。
+- 已知边界（如实）：agent 画的是基于目录/README/关键文件的结构图，不是全仓语义证明；GitHub 仓能否读取决于 agent 可访问的克隆/工作区，建议先用本地绝对路径。
 
 ## 验收记录模板（B4）
 

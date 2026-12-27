@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.8] - 2026-12-27
+
+### 架构图改由 agent 绘制，并与仓库配置联动
+
+- **不再规则画**：`carrier/repos-collect.mjs` 不再调用启发式 `genArchAll`，采集器不再自动写 `arch-candidate-<id>`；`repos-arch-gen.mjs` 仅留作历史/单测，运行链路不引用。
+- **仓库配置联动**：`PUT /repos/config` 保存后，按 `primary` 仓库判断：新建/路径或分支变化/primary 切换/尚无 candidate/仅有旧 `repos-arch-gen` 启发式稿时，载体以本机主人身份发 `@dsh [arch-gen]` 任务给 superagent room Source（无需重启）；carrier 启动后 12s 也对已有配置补一次联动。有旧启发式稿且触发成功时清除旧稿；已有 agent 稿且配置未变则不重复触发。
+- **agent 绘制入口**：新增 PERSONAL-only `POST /arch/agent`（`{repo}`，20s 同仓冷却）；控制台「agent 生成」按钮改为调用该端点，提示更明确。agent 任务包含 repo id/位置、只读/防注入约束、archify validate 命令、精确 PUT 地址 `rooms/general/objects/arch-candidate-<id>` 与 `by:"dsh"`。
+- **前端联动**：`/arch/status?repo=` 增 `candidate.updated_by/updated_at`；个人架构卡显示「架构图：agent (dsh) 绘制 / 旧规则启发式（待 agent 重画）」，空态改为自动请 agent 提示；保存仓库配置后不再强渲旧稿，而由 board `[obj]`/`[arch]` 播报触发自动重取；`archRender` 的成功播报按实际 candidate 写者归属。
+- **页面**：workbench 重建 362,978 B（sha256 `33192569cf4d392a6b6a8dd3e5fe55a8064286fd35fcf3fbc829e239c9a2a18b`）。
+
 ## [0.2.7] - 2026-12-27
 
 ### Agent 人设 / 系统提示词 + superagent worker 调用（#235）

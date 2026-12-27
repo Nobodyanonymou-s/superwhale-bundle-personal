@@ -43,6 +43,10 @@ bash verify-release.sh   # B2/B3 预构建产物两步装 + list/manifest 对齐
 - `engines.dsh` 升 `^0.2.1-rc.4 || ^0.3.0-rc.4`（0.2.2-rc.5 与 0.3.0-rc.4 均满足 app-boot `semver.satisfies(...,{includePrerelease:true})`）；随包 reme-lite 升 0.6.0（cf98b76；engines `^0.2.1-alpha.2 || ^0.3.0-rc.4`），MANIFEST/NOTICE/CHANGELOG 同笔更新。
 - 0.2.2 镜像 `verify-release.sh` 35/0 + 0.3.0-rc.4/Node24.24 预飞脚本 `verify-release-030.sh` 全绿（见 #221 报告 object）。
 
+## 读数（v0.2.8）
+
+- 架构图改由 agent 绘制并与仓库配置联动：仓库配置保存后自动 `@dsh [arch-gen]`（`POST /arch/agent` 手动重画），采集器不再调用规则启发式 `repos-arch-gen`；`/arch/status?repo=` 回 candidate 写者，架构卡显示「agent (dsh) 绘制 / 旧规则启发式（待重画）」。workbench 362,978 B（sha256 `33192569cf4d392a…`）。
+
 ## 读数（#232 / v0.2.3）
 
 - DSH 0.4.0-rc.1 适配：`engines.dsh` 增补 `^0.4.0-rc.1`；vendor superagent 更新为 `5d2d9bb`（Windows `stateDir` 路径 schema + 0.4 主 Session `tools.restrict` 过滤 `pwsh` + #235 agent 人设/worker）；自动装改用当前 DSH 的 `lib/bin.js` + Electron-as-Node，不再依赖 PATH 旧 `dsh`。

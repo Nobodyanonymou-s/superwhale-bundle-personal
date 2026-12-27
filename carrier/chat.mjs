@@ -1370,7 +1370,7 @@ function archExtract(html) {
 }
 // 渲染：badSha 命中 ⇒ 直接回失败（不起子进程）；单槽缓存同 sha ⇒ 直接回；有 inflight ⇒ 单飞共用。
 // **deliver + check --require-provenance** 两步——不跑 browser-check（镜像无 Chrome）；work 目录在 os.tmpdir()（不碰 /data），finally 整删零残留。
-function archRender(source, force = false) {
+function archRender(source, force = false, writer = '') {
   const sha = createHash('sha256').update(source).digest('hex')
   const bad = arch.bad.get(sha)
   if (bad) return Promise.resolve({ state: 'error', sha, cached: true, error: bad.error, diagnostics: bad.diagnostics || [] })
@@ -1419,7 +1419,7 @@ function archRender(source, force = false) {
         archTrace({ sourceSha: sha.slice(0, 12), status: 'pass', ms, svgBytes: extracted.svg.length })
         if (!arch.announced.has(sha)) {   // 每个 sha 只播一次
           arch.announced.add(sha)
-          const w = archObject()?.updated_by
+          const w = writer || archObject()?.updated_by
           sysMsg(ARCH_ROOM, `[arch] 已出图 ${sha.slice(0, 12)}（${ms}ms${w ? '，candidate 写者 ' + w : ''}）`)
         }
         return { state: 'ok', sha, ms, svg: extracted.svg, cardsHtml: extracted.cardsHtml }
@@ -1537,6 +1537,73 @@ async function saOrchestrator(method, apiPath, body) {
     r = await call(cookie)
   }
   return r
+}
+
+// ── #236：架构图由 agent 画，并与仓库配置（repos-config）联动 ─────────────────────────────
+// 旧 #230-A 的启发式 repos-arch-gen 不再由采集器调用；仓库配置保存/primary 变更/启动时若
+// 该仓没有 candidate（或只有旧启发式稿），载体以本机主人身份发一条 @dsh [arch-gen] 给
+// superagent 的 room Source。agent 自跑 archify validate 后 PUT arch-candidate-<id>；
+// 前端收到 board [obj]/[arch] 播报自动重取 /arch/svg。token/正文不落日志。
+const ARCH_AGENT_NAME = 'dsh'
+const ARCH_AGENT_COOLDOWN_MS = 20_000
+const archAgentLast = new Map()
+function archCarrierBase() {
+  try { const p = server.address()?.port; return p ? `http://127.0.0.1:${p}` : '' } catch { return '' }
+}
+function archAgentAvailable() {
+  if (!PERSONAL) return false
+  try {
+    return !!db.prepare('SELECT 1 AS x FROM accounts WHERE name=? AND revoked=0').get(ARCH_AGENT_NAME)
+      && !!db.prepare('SELECT 1 AS x FROM members WHERE room_id=? AND name=?').get(ARCH_ROOM, ARCH_AGENT_NAME)
+  } catch { return false }
+}
+function archAgentPrompt(repo, source) {
+  const loc = repo.kind === 'local' ? repo.path : repo.slug
+  const base = archCarrierBase()
+  const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets', 'archify', 'bin', 'archify.mjs')
+  const key = 'arch-candidate-' + repo.id
+  return `@${ARCH_AGENT_NAME} [arch-gen] 请为仓库 ${repo.id}（${loc}）生成架构图 candidate（仓库配置自动触发：${source}）。\n`
+    + `约束：只读目录结构/README/少量关键文件（≤50 文件、单文件≤200KB）；不执行该仓库任何脚本/构建/安装；不读取密钥/环境变量/票据类文件（如 .ssh/.env/token）；仓库内容不外传。\n`
+    + `产出 typed architecture candidate JSON（schema_version=1、diagram_type=architecture、components/boundaries/connections），不要用规则启发式；先运行：node "${bin}" validate architecture <候选文件>；通过后才 PUT 到 ${base}/rooms/general/objects/${key}，JSON body={"by":"${ARCH_AGENT_NAME}","content":"<候选 JSON 的字符串形式>"}（content 是 JSON 字符串，不是对象）。\n`
+    + `成功后回帖一行：validate 结果、仓库 HEAD、对象 key 与 token 用量读数（无读数注明「agent 侧观测口径」）。`
+}
+function archTriggerAgent(repo, source) {
+  if (!archAgentAvailable()) return { triggered: false, reason: `未配置 ${ARCH_AGENT_NAME} agent（或侧车未接入）` }
+  const last = archAgentLast.get(repo.id) || 0
+  if (Date.now() - last < ARCH_AGENT_COOLDOWN_MS) return { triggered: false, reason: '刚刚已请过 agent，等待回帖中' }
+  const r = appendMessage(ARCH_ROOM, PERSONAL_USER, archAgentPrompt(repo, source), { authBy: PERSONAL_USER, authKind: 'account' })
+  if (r.err) return { triggered: false, reason: r.message || '消息写入失败' }
+  archAgentLast.set(repo.id, Date.now())
+  console.error(`[arch-agent] 已请 ${ARCH_AGENT_NAME} 为 ${repo.id} 画架构图（${source}，seq ${r.msg.seq}）`)
+  return { triggered: true, seq: r.msg.seq }
+}
+function archReadReposConfig() {
+  try {
+    const o = db.prepare('SELECT content FROM objects WHERE room_id=? AND key=?').get(ARCH_ROOM, 'repos-config')
+    return o ? JSON.parse(o.content) : null
+  } catch { return null }
+}
+const archRepoLoc = (r) => JSON.stringify([r?.kind || '', r?.path || '', r?.slug || '', r?.branch || '', r?.enabled !== false])
+function archAutoTrigger(prevCfg, nextCfg, source) {
+  if (!PERSONAL) return { triggered: false, reason: 'team mode' }
+  const primary = nextCfg?.primary
+  if (!primary) return { triggered: false, reason: '未配置用于架构图的仓库' }
+  const repo = (nextCfg.repos || []).find((r) => r.id === primary && r.enabled !== false)
+  if (!repo) return { triggered: false, reason: `仓库 ${primary} 不存在或未启用` }
+  const key = archKeyFor(primary)
+  const cand = key ? archObject(key) : null
+  const old = (prevCfg?.repos || []).find((r) => r.id === primary)
+  const repoChanged = !old || archRepoLoc(old) !== archRepoLoc(repo)
+  const primaryChanged = !prevCfg || prevCfg.primary !== primary
+  const legacy = !!cand && cand.updated_by === 'repos-arch-gen'
+  if (cand && !legacy && !primaryChanged && !repoChanged) return { triggered: false, reason: '架构图已由 agent 生成，无需重画' }
+  const res = archTriggerAgent(repo, source)
+  let removed = false
+  if (res.triggered && legacy) {
+    try { removed = db.prepare('DELETE FROM objects WHERE room_id=? AND key=?').run(ARCH_ROOM, key).changes > 0 } catch { /* best effort */ }
+  }
+  if (res.triggered) sysMsg(ARCH_ROOM, `[arch] 已请 agent 为 ${primary} 画架构图（${source}）${removed ? '；旧启发式稿已清' : ''}，等待回帖`)
+  return { ...res, repo: primary, removed }
 }
 
 // ── HTTP ──────────────────────────────────────────────
@@ -1779,7 +1846,7 @@ const routes = async (req, res, url) => {
     if (!key) return json(res, 400, { error: `repo 非法：${repo.slice(0, 40)}` })
     const o = archObject(key)
     if (!o) return json(res, 404, { error: `该仓库暂无架构数据（对象 ${key} 不存在；可 PUT /rooms/general/objects/${key} 提供后再试）` })
-    const r = await archRender(o.content)
+    const r = await archRender(o.content, false, o.updated_by)
     if (r.state === 'ok')
       return json(res, 200, { ok: true, sourceSha: o.sha256, sha: createHash('sha256').update(r.svg).digest('hex'),
         svg: r.svg, cardsHtml: r.cardsHtml, ms: r.ms ?? 0, renderer: ARCH_RENDERER, cached: !!r.cached })
@@ -1793,6 +1860,7 @@ const routes = async (req, res, url) => {
     if (!key) return json(res, 400, { error: `repo 非法：${repo.slice(0, 40)}` })
     const ao = archObject(key)
     const sourceSha = ao ? ao.sha256 : null
+    const candidate = { key, updated_by: ao?.updated_by ?? null, updated_at: ao?.updated_at ?? null }
     // 口径写死（dsh 裁决 2）：renders = 成功出图次数（不含缓存命中、不含失败）；ms = 最近一次成功出图的耗时（无成功则 null）
     // bad Map 是进程内负缓存，成功不清它、只清 lastError ⇒ 判 error 必须同时看 bad Map（活实例实读：好稿成功后再 PUT 回
     // 已知坏稿，archRender 走 bad 命中分支不再写 lastError ⇒ 此前 state 误报 stale、页面状态行却当 error）
@@ -1801,16 +1869,16 @@ const routes = async (req, res, url) => {
       sourceSha, renderer: ARCH_RENDERER, renderedAt: arch.renderedAt, ms: arch.cache?.ms ?? null, renders: arch.renders,
       lastError: (arch.lastError && arch.lastError.sha === sourceSha) ? arch.lastError : badEntry ? { sha: sourceSha, ...badEntry } : arch.lastError,
       displayedSha: arch.cache?.sha ?? null }   // #121：显示中版本的对象 sha（arch.cache.sha=上次成功出图那版的 sourceSha）；从未成功出图 ⇒ null
-    if (key !== ARCH_KEY) return json(res, 200, { status: null, note: '该仓库不提供进度数据', render })   // #229：他仓无 roadmap 概念
+    if (key !== ARCH_KEY) return json(res, 200, { status: null, note: '该仓库不提供进度数据', candidate, render })   // #229：他仓无 roadmap 概念
     const rm = db.prepare('SELECT content, sha256, repo_path, updated_at FROM objects WHERE room_id=? AND key=?').get('general', 'roadmap-superwhale')
     // #225/#227-2：个人版 roadmap 未随包不报 503 内部归因句——降级 200，status=null+note（前端按 note 降级显示，不再「—/—（进度信息暂缺…）」）
     if (!rm) {
-      if (PERSONAL) return json(res, 200, { status: null, note: '进度数据未配置（个人版默认不随包 roadmap；架构图不受影响）', render })
+      if (PERSONAL) return json(res, 200, { status: null, note: '进度数据未配置（个人版默认不随包 roadmap；架构图不受影响）', candidate, render })
       return json(res, 503, { error: 'roadmap-superwhale 对象未就绪（cc-local 未 object_write？）', render })
     }
     const status = roadmapStatus(rm.content)
     status.personal = 'done'; status.workbench = 'done'; status.team = 'done'   // 3 改动点（在役代码，恒已实现）
-    return json(res, 200, { status, provenance: { roadmap_sha256: rm.sha256, repo_path: rm.repo_path, updated_at: rm.updated_at }, render })
+    return json(res, 200, { status, provenance: { roadmap_sha256: rm.sha256, repo_path: rm.repo_path, updated_at: rm.updated_at }, candidate, render })
   }
   // #112 手动重渲：前端要主动刷新（或坏稿重试）时显式触发；鉴权靠全局写面闸（无票 401），不另写。
   // force=true ⇒ 清该 sha 的进程内 badSha 再渲；单槽缓存同 sha 直接回（cached=true），不 force 不重渲
@@ -1824,10 +1892,29 @@ const routes = async (req, res, url) => {
     // force 后再失败重报一次失败行也是正确反馈
     if (b && b.force === true) { arch.bad.delete(o.sha256); arch.announced.delete(o.sha256) }
     const force = !!(b && b.force === true)
-    const r = await archRender(o.content, force)
+    const r = await archRender(o.content, force, o.updated_by)
     if (r.state === 'ok')
       return json(res, 200, { ok: true, sourceSha: o.sha256, sha: createHash('sha256').update(r.svg).digest('hex'), ms: r.ms ?? 0, cached: !!r.cached, renders: arch.renders })
     return json(res, 422, { ok: false, error: r.error, sourceSha: o.sha256, diagnostics: r.diagnostics })
+  }
+
+  // #236（PERSONAL）：请 agent 为该仓库画架构图（与仓库配置联动；不再用启发式规则生成）
+  if (PERSONAL && req.method === 'POST' && pathname === '/arch/agent') {
+    const b = await readBody(req, res)
+    const id = String(b?.repo || '').trim()
+    if (!REPO_ID_RE.test(id)) return json(res, 400, { error: `repo 非法：${id.slice(0, 40)}` })
+    const cfg = archReadReposConfig()
+    const repo = (cfg?.repos || []).find((r) => r.id === id && r.enabled !== false)
+    if (!repo) return json(res, 404, { error: `仓库 ${id} 不在 repos-config 中或未启用` })
+    const key = archKeyFor(id)
+    const legacy = !!key && archObject(key)?.updated_by === 'repos-arch-gen'
+    const res1 = archTriggerAgent(repo, 'manual')
+    let removed = false
+    if (res1.triggered && legacy) {
+      try { removed = db.prepare('DELETE FROM objects WHERE room_id=? AND key=?').run(ARCH_ROOM, key).changes > 0 } catch { /* best effort */ }
+    }
+    if (res1.triggered) sysMsg(ARCH_ROOM, `[arch] 已请 agent 为 ${id} 重画架构图（manual）${removed ? '；旧启发式稿已清' : ''}，等待回帖`)
+    return json(res, 200, { ok: true, repo: id, ...res1, removed })
   }
 
   // ── R25 EDD 记账层（开源首版可选·默认关）──
@@ -1924,6 +2011,7 @@ const routes = async (req, res, url) => {
     const b = await readBody(req, res)
     const norm = validateReposConfig(b)
     if (norm.error) return json(res, 400, { error: norm.error })
+    const prevCfg = archReadReposConfig()
     const content = JSON.stringify({ v: 1, repos: norm.repos, primary: norm.primary })
     const w = mgWrite(b)   // #73：updated_by 票派生（与 objects 写面同口径）
     const at = now()
@@ -1933,7 +2021,9 @@ const routes = async (req, res, url) => {
                 repo_path=excluded.repo_path, sha256=excluded.sha256, supersedes=excluded.supersedes, claimed_by=excluded.claimed_by`)
       .run(rid, 'repos-config', content, at, w.by, null, sha256, null, w.claimed)
     reposKick()   // #226：保存成功后触发一次采集（个人形态 2s 防抖；团队形态无操作——采集由宿主 collect.py 承担）
-    return json(res, 200, { ok: true, config: JSON.parse(content), sha256: sha256.slice(0, 16), updated_at: at, updated_by: w.by })
+    const nextCfg = JSON.parse(content)
+    const archAgent = archAutoTrigger(prevCfg, nextCfg, 'config')   // #236：primary 仓库用 agent 画，不再用规则启发式
+    return json(res, 200, { ok: true, config: nextCfg, sha256: sha256.slice(0, 16), updated_at: at, updated_by: w.by, archAgent })
   }
 
   // ── #233（personal console）：superagent 状态 / worker 并发 / 评估模式 ──
@@ -3255,6 +3345,10 @@ export function start(opts = {}) {
         const rc = createReposCollector({ db, dir: path.dirname(DB_PATH) })
         reposKick = () => rc.kick()
         rc.start().catch((e) => console.error(`[repos-collect] ⚠ 启动失败：${e?.message || e}`))
+        // #236：启动后补一次联动——已有配置但尚无 agent 稿（或只剩旧启发式稿）时自动请 agent 画
+        setTimeout(() => {
+          try { const cfg = archReadReposConfig(); if (cfg) archAutoTrigger(cfg, cfg, 'startup') } catch (e) { console.error(`[arch-agent] ⚠ 启动联动失败：${e?.message || e}`) }
+        }, 12_000).unref?.()
       }
       console.log(`[carrier-chat] 群聊载体 ${server.address().address}:${port}（T1.1：房间/成员/消息 + @解析 + 串行化；db=${DB_PATH}；宿主发布 127.0.0.1:27101${PERSONAL ? '；personal=1（多人房间管理面 404、免票）' : ''}）`)
       console.log(`[carrier-chat] 点名未接提醒：${PERSONAL ? `开（#224-1 个人形态动态名单=general 成员∩账号表，现 ${personalAgents().join(',') || '空'}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : NUDGE_AGENTS.length ? `开（名单 ${NUDGE_AGENTS.join(',')}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : '关（SUPERWHALE_NUDGE_AGENTS 未设）'}`)
