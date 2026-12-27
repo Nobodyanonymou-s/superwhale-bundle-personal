@@ -7,19 +7,19 @@
 - **载体**：`POST /agents` 新增可选 `persona`（人设 / 系统提示词，≤8000 字；其余未知字段仍拒绝）。新增 `agent_profiles(name, persona, preset, updated_at)` 表；每次建号或改设定后同步写 `general/agents-roster` 对象（`{v:1, agents:[{name, persona, preset}]}`）。新增 PERSONAL-only `GET /agent-profiles`（已建 agent 与设定）与 `PUT /agent-profiles/:name`（`{persona}` 修改已建 agent 设定；不返回 token）。
 - **控制台**：`⚙ 控制台 → Agent` 的建号表单新增 `agPersona` 多行输入（人设 / 系统提示词）；同一节列出已建 agent，可逐行编辑并保存（`agProfile-<name>` / `agSaveProfile-<name>`）。建号仍一次性回显 token；人设不进入 token/日志。
 - **superagent 侧车**：随包 `dsh-superagent-sw` 升到 `5d2d9bb`（`vendor/dsh-superagent-sw-0.1.0-5d2d9bb.tgz`，245642 B，sha256 `362659158e710df397a27cd4dc509bf98c9df8aac9deba46676a153d145a8f1b`）。room source 读取 `agents-roster`：`@<agent名>` 触发同一 router 工单并带该 agent 的 persona 给 worker 系统提示；orchestrator 的 `available_workers` / `worker_agent` 可选指定已注册 persona agent 为本票 worker。worker 系统提示追加 `## Worker agent profile (<name>)` 人设段，权限与报告规则不变；回帖仍由 superagent 侧车账户（dsh）发。
-- **页面**：workbench 重建为 363,415 B（sha256 `ae9478f5770a1f26880a65daf6c5be97250cb5d6cac744c589d8f5825e7aadf7`）；`FORK_TGZ` 更新至 5d2d9bb。
+- **页面**：workbench 重建为 363,089 B（sha256 `0102a77b9445beb6a91a483e1459d81c0a0570f410cb9066da7a06dc72bad74d`；#233 校正——原记 363,415/`ae9478f5…` 为重建前数字）；`FORK_TGZ` 更新至 5d2d9bb。
 
 ## [0.2.6] - 2026-12-27
 
 ### 个人控制台 Agent 开关（#234）
 
 - **不再要求 `SW_OPEN_AGENT=1` 启动个人载体**：个人版 Agent 开放面改为持久开关 `kv.open.agent`（默认关）。`GET/PUT /open/settings`（PERSONAL-only）读写；`/features` 的 `openAgent/canCreateAgent/agentPresets` 与 `POST /agents` 的启停按开关即时计算——开/关无需重启，下一次请求生效。团队形态仍按原环境变量口径，不受影响。
-- **控制台**：`⚙ 控制台 → Agent` 新增「启用 Agent 创建（@agent 唤起）」开关；打开后同一处出现建号入册 general 表单（一次性 token 仍只显示一次），关闭即隐藏表单且 `/agents` 返回 404。保存后重读 `/features` 即时生效；不再显示“带 SW_OPEN_AGENT=1 重启”的提示。workbench 重建为 360,488 B（sha256 `5b943a0c45a8ea1349432349428de334ae7395e349e003cd1b38b85eaf66ec44`）。
+- **控制台**：`⚙ 控制台 → Agent` 新增「启用 Agent 创建（@agent 唤起）」开关；打开后同一处出现建号入册 general 表单（一次性 token 仍只显示一次），关闭即隐藏表单且 `/agents` 返回 404。保存后重读 `/features` 即时生效；不再显示“带 SW_OPEN_AGENT=1 重启”的提示。workbench 重建为 360,162 B（sha256 `0205e8d3b7f51f3d8dd2eef1995f1eea597cac75da64b1f12e00344fb9efac98`；#233 校正——原记 360,488/`5b943a0c…` 为重建前数字）。
 - **QUICKSTART**：@agent 开启步骤改为控制台开关；tarball 版本样例更新为 0.2.6。
 
 ## [0.2.5] - 2026-12-27
 
-- 变基/合并 blueprint main `ccbb75a`（#230-B 个人控制台每仓「agent 生成」钮，保留）：重建 workbench 359,348 B（sha256 `251c7233b82f8533…`），同时含 #233 Superagent 设置；#230-B 的按钮在 `openAgent && canCreateAgent` 时显示，默认关不出现。
+- 变基/合并 blueprint main `ccbb75a`（#230-B 个人控制台每仓「agent 生成」钮，保留）：重建 workbench 359,022 B（sha256 `7be3a86ea5603103…`；#233 校正——原记 359,348/`251c7233…` 为重建前数字），同时含 #233 Superagent 设置；#230-B 的按钮在 `openAgent && canCreateAgent` 时显示，默认关不出现。
 
 ## [0.2.4] - 2026-12-27
 
@@ -27,7 +27,7 @@
 
 - **载体**：新增 personal-only 代理 `GET /superagent/status`、`PUT /superagent/executor`、`PUT /superagent/eval`；只连本机 loopback orchestrator（端口读 superagent profile 的 webserver 配置，可用 `SUPERWHALE_ORCHESTRATOR_URL` / `SUPERWHALE_ORCHESTRATOR_PORT` 覆盖）。载体从侧车启动日志（或 `SUPERWHALE_ORCHESTRATOR_TOKEN`）取 `dsh web …?token=`，进程内换取 cookie 后带 `x-orchestrator-request:1` 调面板 API；token 不进入响应/对象/房史。
 - **个人控制台**（`workbench-ts/src/settings/personal.tsx`）：新增「Superagent」一节，显示 orchestrator 状态（运行/排队/上限/暂停）、可改 **并行工单数 maxWorkers（1–16）** 与 **评估模式 eval.mode（off/observe/auto）**；保存用 block revision 乐观锁，409 提示冲突重试。未连接侧车时显示明确错误 + 重试，不阻塞其他控制台设置。
-- **页面**：workbench 重建为 357,138 B（`f9ed186cac48e4a2…`），经 PersonalConsole 的 PERSONAL 门控渲染；团队形态路径不变。
+- **页面**：workbench 重建为 356,812 B（`d2d86590a224689a…`；#233 校正——原记 357,138/`f9ed186c…` 为重建前数字），经 PersonalConsole 的 PERSONAL 门控渲染；团队形态路径不变。
 - 构建辅助：`workbench-ts/node-deps.mjs` 在 Windows 用 `pathToFileURL` 解析 esbuild 入口（原绝对路径 import 在 Windows 报 ERR_UNSUPPORTED_ESM_URL_SCHEME）。
 
 ## [0.2.3] - 2026-12-27
