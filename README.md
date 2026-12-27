@@ -6,7 +6,7 @@
 
 ```
 dsh plugin --profile <p> add ./vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile <p> add ./superwhale-bundle-personal-0.2.1.tgz    # 或目录（预构建 tarball 优先）
+dsh plugin --profile <p> add ./superwhale-bundle-personal-0.2.2.tgz    # 或目录（预构建 tarball 优先）
 ```
 
 **为什么不是一步**：bundle 的 `package.json` 刻意不带 `dependencies`——pnpm 对 tarball 依赖里的 `file:` 路径解析到 profile 安装目录而非包内（实测 dsh 0.2.1-rc.4 `dsh plugin add` 必 ENOENT，属 pnpm 对 tarball 依赖的既定行为），所以依赖件随包放在 `vendor/`、装 bundle 前先装 lite。reme-lite 未上 npm（404），故走 tarball 锁 commit+sha256。

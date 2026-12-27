@@ -3,11 +3,11 @@
 目标：未装过 SuperWhale 的机器上，15 分钟内用预构建产物装好并打开个人工作台（右侧 5 卡在）。
 
 1. 准备 dsh（`dsh --version` 确认；`engines.dsh ^0.2.1-rc.4 || ^0.3.0-rc.4`——0.2.2-rc.5 与 0.3.0-rc.4 实测过；**0.4.0 本包未适配、适配由桌面端完成（#232 口径），装前确认 dsh 版本**）。`node >= 22.19.0`。
-2. 取本包：`superwhale-bundle-personal-0.2.1.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
+2. 取本包：`superwhale-bundle-personal-0.2.2.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
 3. 两步安装（不要用 git 源装，预构建产物不需 `prepare`）：
    ```
    dsh plugin --profile web add ./vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-   dsh plugin --profile web add ./superwhale-bundle-personal-0.2.1.tgz
+   dsh plugin --profile web add ./superwhale-bundle-personal-0.2.2.tgz
    ```
 4. 起 web profile（个人版默认 `PERSONAL=1`；数据默认 `~/.superwhale/chat.db`）：
    ```
