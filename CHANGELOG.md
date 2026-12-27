@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.6] - 2026-12-27
+
+### 个人控制台 Agent 开关（#234）
+
+- **不再要求 `SW_OPEN_AGENT=1` 启动个人载体**：个人版 Agent 开放面改为持久开关 `kv.open.agent`（默认关）。`GET/PUT /open/settings`（PERSONAL-only）读写；`/features` 的 `openAgent/canCreateAgent/agentPresets` 与 `POST /agents` 的启停按开关即时计算——开/关无需重启，下一次请求生效。团队形态仍按原环境变量口径，不受影响。
+- **控制台**：`⚙ 控制台 → Agent` 新增「启用 Agent 创建（@agent 唤起）」开关；打开后同一处出现建号入册 general 表单（一次性 token 仍只显示一次），关闭即隐藏表单且 `/agents` 返回 404。保存后重读 `/features` 即时生效；不再显示“带 SW_OPEN_AGENT=1 重启”的提示。workbench 重建为 360,488 B（sha256 `5b943a0c45a8ea1349432349428de334ae7395e349e003cd1b38b85eaf66ec44`）。
+- **QUICKSTART**：@agent 开启步骤改为控制台开关；tarball 版本样例更新为 0.2.6。
+
 ## [0.2.5] - 2026-12-27
 
 - 变基/合并 blueprint main `ccbb75a`（#230-B 个人控制台每仓「agent 生成」钮，保留）：重建 workbench 359,348 B（sha256 `251c7233b82f8533…`），同时含 #233 Superagent 设置；#230-B 的按钮在 `openAgent && canCreateAgent` 时显示，默认关不出现。

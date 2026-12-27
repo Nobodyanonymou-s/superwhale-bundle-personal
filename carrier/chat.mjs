@@ -248,9 +248,19 @@ const lookupScopedTok = (tok) => {
 //   共同口径（O0 r5 §0.3）：三面各一进程启动期开关（=== '1'，缺省关）；关态新路由 404 + /features 布尔 false；
 //   开态顺序=鉴权→限流→业务→审计；审计 append-only 表 open_audit（字段固定；绝不落 token 原文/Authorization 头/请求 body/卡片原文）；
 //   写面业务变更与 decision=allow 审计行同一 DB 事务（失败整滚 + 独立失败审计行；审计写失败 fail-closed 503）。
-const OPEN_AGENT = process.env.SW_OPEN_AGENT === '1'
+const OPEN_AGENT_ENV = process.env.SW_OPEN_AGENT === '1'
 const OPEN_API = process.env.SW_OPEN_API === '1'
 const OPEN_CARD = process.env.SW_OPEN_CARD === '1'
+// #234：个人形态不再要求 SW_OPEN_AGENT=1 启动环境变量；Agent 开放面改为本机控制台持久开关（kv.open.agent）。
+// 团队形态保持原环境变量口径不变。读时现查，开/关对 /agents 与 /features 即时生效。
+const openAgentEnabled = () => {
+  if (!PERSONAL) return OPEN_AGENT_ENV
+  try { return db.prepare('SELECT value FROM kv WHERE key=?').get('open.agent')?.value === '1' } catch { return false }
+}
+const setOpenAgentEnabled = (on) => {
+  db.prepare('INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=?')
+    .run('open.agent', on ? '1' : '0', on ? '1' : '0')
+}
 const OPEN_AGENT_CREATORS = new Set(String(process.env.SW_OPEN_AGENT_CREATORS || '').split(',').map(s => s.trim()).filter(Boolean))
 const OPEN_AGENT_PRESET_RE = /^[a-z0-9][a-z0-9-]*$/   // 官方 PRESET_ID（dsh 0.2.2 dsh-agent-preset；O0 r5）
 const OPEN_AGENT_PRESETS = new Set(String(process.env.SW_OPEN_AGENT_PRESETS || 'standard,ptc,minimal,cordis').split(',').map(s => s.trim()).filter(p => p && OPEN_AGENT_PRESET_RE.test(p)))
@@ -337,7 +347,7 @@ const openSurface = async (req, res, url, pathname, q) => {
   const cardM = pathname.match(/^\/open\/v1\/rooms\/([a-z0-9-]+)\/cards\/([A-Za-z0-9._:-]{1,128})$/)
   const msgM = pathname.match(/^\/open\/v1\/rooms\/([a-z0-9-]+)\/messages$/)
   const isAudit = pathname === '/open/v1/audit'
-  const enabled = isAgents ? OPEN_AGENT : (msgM || isAudit) ? OPEN_API : cardM ? OPEN_CARD : false
+  const enabled = isAgents ? openAgentEnabled() : (msgM || isAudit) ? OPEN_API : cardM ? OPEN_CARD : false
   if (!enabled) return json(res, 404, { error: 'not found' })
   const action = isAgents ? 'agent.create' : msgM ? (method === 'POST' ? 'message.post' : method === 'GET' ? 'message.read' : 'message.other')
     : cardM ? 'card.put' : isAudit ? 'audit.read' : 'open.other'
@@ -1573,6 +1583,17 @@ const routes = async (req, res, url) => {
     await openSurface(req, res, url, pathname, q)
     return
   }
+  // #234 个人控制台 Agent 开关（PERSONAL-only；持久化在 kv.open.agent，不等同于 env）。团队形态 404。
+  if (PERSONAL && pathname === '/open/settings') {
+    if (req.method === 'GET') return json(res, 200, { openAgent: openAgentEnabled() })
+    if (req.method === 'PUT') {
+      const b = await readBody(req, res)
+      if (!b || typeof b.openAgent !== 'boolean') return json(res, 400, { error: 'openAgent 须为布尔' })
+      setOpenAgentEnabled(b.openAgent)
+      return json(res, 200, { ok: true, openAgent: openAgentEnabled() })
+    }
+    return json(res, 405, { error: 'method not allowed' })
+  }
 
   // ── B1 §1 个人形态早退（#52 去多人裁剪层，2026-12-05）：路由级 404，先于鉴权/读 body——路由不存在，不是权限拒绝 ──
   //   裁的是多人面：成员表（GET 名册 / POST 拉人 / DELETE 移除——GET 也 404 是 dsh M1 选(ii)：前端 live hook 非 200 ⇒
@@ -1937,11 +1958,12 @@ const routes = async (req, res, url) => {
     }
     // #224-2（个人形态）：O1 面对个人主人开——本机主人即建号人（隐式 admin，同 openSurface 个人主人路径口径）；
     //   团队口径不变（账号票 + admin/白名单现算）。
-    const canCreateAgent = PERSONAL ? OPEN_AGENT
-      : OPEN_AGENT && !!(meAcct && (meAcct.role === 'admin' || OPEN_AGENT_CREATORS.has(meAcct.name)))
+    const openAgentNow = openAgentEnabled()
+    const canCreateAgent = PERSONAL ? openAgentNow
+      : openAgentNow && !!(meAcct && (meAcct.role === 'admin' || OPEN_AGENT_CREATORS.has(meAcct.name)))
     const featBase = { personal: PERSONAL, auth: !!CHAT_AUTH, user: PERSONAL ? PERSONAL_USER : null }   // 既有三键（形状不变；test-personal-mode S4 源锚）
-    return json(res, 200, { ...featBase, openAgent: OPEN_AGENT, openApi: OPEN_API, openCard: OPEN_CARD, canCreateAgent,
-      agentPresets: OPEN_AGENT ? [...OPEN_AGENT_PRESETS] : [] })
+    return json(res, 200, { ...featBase, openAgent: openAgentNow, openApi: OPEN_API, openCard: OPEN_CARD, canCreateAgent,
+      agentPresets: openAgentNow ? [...OPEN_AGENT_PRESETS] : [] })
   }
   // 管理员/服务身份可管账号：建号（回显 token 仅此一次）/列号（脱敏）/吊销。
   // ops 档（master 裁 A，2026-11-08）：受限运维身份——可建 member 号/列号，**不可提权（建 admin|ops 即 403）、不可吊销**；

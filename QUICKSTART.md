@@ -3,11 +3,11 @@
 目标：未装过 SuperWhale 的机器上，15 分钟内用预构建产物装好并打开个人工作台（右侧 5 卡在）。
 
 1. 准备 dsh（`dsh --version` 确认；`engines.dsh ^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1`——0.3.0-rc.4 与 0.4.0-rc.1 已适配（0.4.0-rc.1 需 Node >= 24.22.3））。`node >= 22.19.0`。
-2. 取本包：`superwhale-bundle-personal-0.2.2.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
+2. 取本包：`superwhale-bundle-personal-0.2.6.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
 3. 两步安装（不要用 git 源装，预构建产物不需 `prepare`）：
    ```
    dsh plugin --profile web add ./vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-   dsh plugin --profile web add ./superwhale-bundle-personal-0.2.2.tgz
+   dsh plugin --profile web add ./superwhale-bundle-personal-0.2.6.tgz
    ```
 4. 起 web profile（个人版默认 `PERSONAL=1`；数据默认 `~/.superwhale/chat.db`）：
    ```
@@ -36,7 +36,7 @@
          stateDir: <绝对路径，如 ~/.superwhale/superagent-state/orchestrator>
      ```
    - 前置：`export DEEPSEEK_API_KEY=…` 等模型钥匙（fork 用宿主默认模型）。
-   - 个人版默认关「新建 agent」入口（#54 O1 口径）。开启：起 web profile 时带 `SW_OPEN_AGENT=1`；随后设置页（或 `curl -X POST <port>/agents -d '{"name":"dsh","preset":"standard","room_id":"general"}'`）建 agent `dsh`——**回包里的 `token` 只显示这一次**（这就是 agent 的票）。
+   - 个人版「新建 agent」入口默认关。开启：打开工作台顶栏 **`⚙ 控制台` → Agent → 勾选「启用 Agent 创建（@agent 唤起）」**，立即生效（无需重启/环境变量）；随后在同一处点「＋ 建号入册 general」建 agent `dsh`（或 `curl -X POST <port>/agents -d '{"name":"dsh","preset":"standard","room_id":"general"}'`）——**回包里的 `token` 只显示这一次**（这就是 agent 的票）。
    - 把 token 存成文件（600 权限）后起侧车（连的载体=上面 web 的实际端口；**带 `SW_SA_PANEL=1`——管理面板 API 的挂载开关，不带则 `/orchestrator/api/*` 一律 404**）：
      ```
      printf '%s\n' '<上面回的 token>' > ~/.superwhale/dsh-agent.token && chmod 600 ~/.superwhale/dsh-agent.token
