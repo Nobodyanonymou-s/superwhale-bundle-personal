@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.9] - 2026-12-28
+
+### 修复：顶栏「＋」新建计划无反应（#237）
+
+- `workbench-ts/src/shell.tsx`：个人/团队新计划按钮不再调用 `window.prompt`（部分浏览器/嵌框会静默吞掉对话框）；改为页面内模态表单 `#newPlanDialog`（输入 `#newPlanName`、提交 `#newPlanSubmit`、取消 `#newPlanCancel`、错误 `#newPlanErr`），Enter 提交、中文/非法名字展示载体错误、成功后刷新计划列表并选中新计划。
+- **页面**：workbench 重建 365,153 B（sha256 `3a3425b6ac35e7c0dff86f872bc19d4d181581452f6c558788709a288df3b3b9`）。
+
 ## [0.2.8] - 2026-12-27
 
 ### 架构图改由 agent 绘制，并与仓库配置联动
