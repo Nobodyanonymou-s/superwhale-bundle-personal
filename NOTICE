@@ -14,12 +14,15 @@ superwhale-bundle-personal — NOTICE
    - 提供的工具（含）：memory_search / memory_write / memory_dream / memory_schedule
 
 2. dsh-superagent-sw 0.1.0（v0.2.1 起随包；#224-3 / tooling-req #224）
-   - commit 锁：1756eb0（fork 源 `~/Documents/Projects/dsh-superagent-sw`；文件名 dsh-superagent-sw-0.1.0-1756eb0.tgz；
-     MANIFEST.sha256 逐字节校验；与团队 sidecar #125 同 pin（镜像 127.0.0.1:5000/superwhale/superagent@sha256:a3f650ab…））
-   - sha256：e16f877f1f7a2338da8cbe1501202b154d582d8c3ab4700065a1fae7fabd08b6
+   - commit 锁：6930d37（fork 分支 `fix/dsh-0.4.0-rc.1`，从团队 #125 同 pin 1756eb0 派生；文件名 dsh-superagent-sw-0.1.0-6930d37.tgz；
+     MANIFEST.sha256 逐字节校验）
+   - sha256：5a61c962acc5c342acbbaee2f80cb0c1f6c6b46645a1989704a422a3b709593e
    - 许可：MIT（tarball 自带 LICENSE；**tarball 未携带 NOTICE.md**——fork `files` 字段未含，属已知缺口，随包含 NOTICE.md 需先修 fork `files` 再改 pin，本版按原 pin 打包并在本条如实声明）
-   - 适配基线（#110/#125）：engines.dsh `^0.2.1-alpha.2`；peer 放宽 cordis `>=4.0.5-alpha.1 <5` /
-     schemastery `>=3.18.5-alpha.1 <4`（cc-local 12-06 签）；room Source + 最小 Channel，不触 fork core
+   - 适配基线（#110/#125；v0.2.3 增 0.4.0-rc.1）：engines.dsh `^0.2.1-alpha.2 || ^0.3.0-rc.4 || ^0.4.0-rc.1`；
+     peer 放宽 cordis `>=4.0.5-alpha.1 <5` / schemastery `>=3.18.5-alpha.1 <4` / dsh-* `>=0.2.1-alpha.2 <0.5.0`；
+     room Source + 最小 Channel，不触 fork core
+   - DSH 0.4.0-rc.1 实修（6930d37）：① stateDir 绝对路径 schema 接受 Windows 盘符路径（`C:\...`）；
+     ② 主 Session 工具 allowlist 按实际继承工具过滤（Windows 无 `bash`，补 `pwsh`；`restrict({allow})` 不再点名未知工具）
    - 形态（个人版）：独立 dsh profile `superagent`（专用进程——fork 改进程级 PATH/git 设置需独立重启）+
      `SUPERWHALE_URL` 指个人载体 + `SUPERWHALE_TOKEN_FILE` 指向 O1 建号（POST /agents）产出的一次性 token 文件；
      **#231 起默认随包自动装**（载体首启自动建档+装包+写机器配置，幂等；失败不拦载体启动）；
@@ -34,6 +37,6 @@ superwhale-bundle-personal — NOTICE
 
 ## 运行基线
 
-- dsh 生产/个人版基线：0.2.2-rc.5 / 升级基线 0.3.0-rc.4；engines.dsh = `^0.2.1-rc.4 || ^0.3.0-rc.4`（includePrerelease 口径两版均满足）。node >= 22.19.0（0.3.0-rc.4 需 Node >= 24.22.3）。
+- dsh 生产/个人版基线：0.2.2-rc.5 / 0.3.0-rc.4 / 0.4.0-rc.1；engines.dsh = `^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1`（includePrerelease 口径均可满足）。node >= 22.19.0（0.4.0-rc.1 需 Node >= 24.22.3）。
 - 载体资源 `carrier/` 来自 superwhale-blueprint `team-container/control/carriers/`（同源：chat.mjs、
   workbench.html、assets/）；本包不新增聚合端点。

@@ -2,7 +2,7 @@
 
 目标：未装过 SuperWhale 的机器上，15 分钟内用预构建产物装好并打开个人工作台（右侧 5 卡在）。
 
-1. 准备 dsh（`dsh --version` 确认；`engines.dsh ^0.2.1-rc.4 || ^0.3.0-rc.4`——0.2.2-rc.5 与 0.3.0-rc.4 实测过；**0.4.0 本包未适配、适配由桌面端完成（#232 口径），装前确认 dsh 版本**）。`node >= 22.19.0`。
+1. 准备 dsh（`dsh --version` 确认；`engines.dsh ^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1`——0.3.0-rc.4 与 0.4.0-rc.1 已适配（0.4.0-rc.1 需 Node >= 24.22.3））。`node >= 22.19.0`。
 2. 取本包：`superwhale-bundle-personal-0.2.2.tgz`（下载后 `tar -xzf` 即得 `package/vendor/`——reme-lite 与 fork 两件都在包内；`bash verify-release.sh` 可先验 sha）。
 3. 两步安装（不要用 git 源装，预构建产物不需 `prepare`）：
    ```
@@ -20,10 +20,10 @@
 5. 浏览器打开该 `<port>` URL；确认：无房间切换/成员面板（个人裁剪），右侧 5 张卡（项目看板/仓库/archify 等）在，能发一条消息。
 6. 仓库卡自动采集（v0.2.1 起随包，无需手工）：工作台设置页「仓库」一节添加仓库（本地路径或 GitHub slug，可选 `tokenRef: env:名字` 引用——明文不入库）后自动采集；`PUT /repos/config` 保存即触发（数秒出数），之后每小时自动采一次（`SUPERWHALE_REPOS_COLLECT_S` 可调）。也可直接 `curl -X PUT <port>/repos/config -d '{"v":1,"repos":[{"id":"my-repo","kind":"local","path":"/abs/path/to/repo"}],"primary":"my-repo"}'`。
 7. （可选）@agent 唤起——dsh-superagent 侧车（v0.2.1 起随包；**#231 起默认随包自动装**——web 载体首启即自动完成「建档+装包+机器配置」，下面第一步通常无需手工）：
-   - **自动装（#231 起，无需手工）**：起 web profile（第 4 步）后载体首启自动建专用 profile `superagent` 并装入 fork（`vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz`）+ 代写机器配置（stateDir 缺省 `~/.superwhale/superagent-state/orchestrator`、webserver `127.0.0.1:3180`）。装过即跳过（幂等）；失败不拦载体启动（日志一行 `⚠ #231 自动装…失败`）。手工兜底（自动装失败时）：
+   - **自动装（#231 起，无需手工）**：起 web profile（第 4 步）后载体首启自动建专用 profile `superagent` 并装入 fork（`vendor/dsh-superagent-sw-0.1.0-6930d37.tgz`）+ 代写机器配置（stateDir 缺省 `~/.superwhale/superagent-state/orchestrator`、webserver `127.0.0.1:3180`）。装过即跳过（幂等）；失败不拦载体启动（日志一行 `⚠ #231 自动装…失败`）。手工兜底（自动装失败时）：
      ```
      dsh --profile superagent --from-default-profile web --dump-config >/dev/null
-     dsh plugin --profile superagent add ./vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz
+     dsh plugin --profile superagent add ./vendor/dsh-superagent-sw-0.1.0-6930d37.tgz
      ```
    - 要改机器配置（stateDir/端口）：编辑 `$DSH_HOME/profiles/superagent/cordis.patch.yml` 对应条目整块覆写。**注意**：新建档模板是封闭空数组 `[]`——把 `[]` 原地替换成条目列表，直接在 `[]` 后面接块式条目会让侧车起不来（YAML「document separator」解析错；自动装即按安全写法代写）：
      ```yaml

@@ -23,11 +23,11 @@ TGZ="$PACK/superwhale-bundle-personal-${VERSION}.tgz"
 [ -f "$TGZ" ] && ok "1.2 tarball 存在 $TGZ" 1 || ok "1.2 tarball 存在 $TGZ" 0
 eq "1.3 tarball 无 prepare 脚本（package.json scripts 无 prepare）" "$(node -e "const p=require('./package.json'); process.stdout.write(p.scripts&&p.scripts.prepare?'has':'none')")" none
 TARLIST="$OUT/tar-list.txt"; tar -tzf "$TGZ" > "$TARLIST" 2>/dev/null || true
-for f in package/package.json package/lib/index.js package/cordis.patch.yml package/carrier/chat.mjs package/carrier/repos-collect.mjs package/carrier/workbench.html package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz package/vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz package/LICENSE package/NOTICE package/MANIFEST.sha256; do
+for f in package/package.json package/lib/index.js package/cordis.patch.yml package/carrier/chat.mjs package/carrier/repos-collect.mjs package/carrier/workbench.html package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz package/vendor/dsh-superagent-sw-0.1.0-6930d37.tgz package/LICENSE package/NOTICE package/MANIFEST.sha256; do
   if grep -qx "$f" "$TARLIST"; then ok "1.4 tarball 含 $f" 1; else ok "1.4 tarball 含 $f" 0; fi
 done
 MAN="$OUT/manifest.txt"; if sha256sum -c MANIFEST.sha256 >"$MAN" 2>&1; then ok "1.5 MANIFEST.sha256 逐字节校验（reme-lite vendor）" 1; else ok "1.5 MANIFEST.sha256 逐字节校验" 0 "$(cat "$MAN")"; fi
-eq "1.6 engines.dsh 并集 ^0.2.1-rc.4 || ^0.3.0-rc.4（v0.2.0 口径）" "$(node -p "require('./package.json').engines.dsh")" '^0.2.1-rc.4 || ^0.3.0-rc.4'
+eq "1.6 engines.dsh 并集 ^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1" "$(node -p "require('./package.json').engines.dsh")" '^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1'
 eq "1.7 README 首行含「非上游、非官方」" "$(head -1 README.md | grep -c '非上游、非官方')" 1
 cp vendor/dsh-reme-lite-0.6.0-cf98b76.tgz "$PACK/vendor/"
 PAGE_BYTES=$(stat -c%s carrier/workbench.html)

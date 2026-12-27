@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.3] - 2026-12-27
+
+### DSH 0.4.0-rc.1 适配
+
+- **版本门槛**：`engines.dsh` 增补 `|| ^0.4.0-rc.1`（仍保留 `^0.2.1-rc.4 || ^0.3.0-rc.4`；DSH 0.4.0-rc.1 下 0.2.2 的旧范围被 app-boot 拒绝，载体整行不激活）。
+- **dsh-superagent-sw 适配**：vendor 改至 fork 分支 `fix/dsh-0.4.0-rc.1` 的 `6930d37`（`dsh-superagent-sw-0.1.0-6930d37.tgz`，244,195 B，sha256 `5a61c962…`）。两处 0.4/Windows 实修：① `stateDir` 的绝对路径 schema 由仅 `/` 放宽为 Windows 盘符/反斜杠也合法（`C:\...`，旧版 schema 直接把侧车判成 `invalid config`）；② 主 Session `tools.restrict({allow})` 改为按 Agent 实际继承工具过滤并补入 `pwsh`——DSH 0.4.0-rc.1 的 Windows profile 没有 `bash`，旧硬编码 allow 会以 `tools.restrict() names unknown inherited tool "bash"` 拒绝建档。fork 的 engines.dsh 增补 `^0.3.0-rc.4 || ^0.4.0-rc.1`，peer 放宽到 `<0.5.0`。
+- **自动装路径**：`ensureSuperagentSidecar` 优先用当前运行的 DSH 安装的 `lib/bin.js` + `process.execPath`（Electron 加 `ELECTRON_RUN_AS_NODE=1`），不再依赖 PATH 上可能是旧版本的 `dsh`/Windows 无法 `execFile` 的 `.cmd` shim；无 `DSH_INSTALL_DIR` 时仍回落到 PATH `dsh`。
+- **文档/校验**：QUICKSTART / NOTICE / MANIFEST / verify-release 同步新 vendor 文件名、sha 与 `engines.dsh` 范围；QUICKSTART 顶部基线改为 0.4.0-rc.1（旧 0.2.2/0.3.0 仍受支持）。
+
 ## [0.2.2] - 2026-12-27
 
 ### #230+#231 同批发版（master `q-1798379825-4890`「同批发版 v0.2.2：tag+push+发布说明」；9bb79e5/5bce9e0/a64ab00 三笔均随本版入 main）

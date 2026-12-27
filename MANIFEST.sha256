@@ -1,14 +1,15 @@
-# MANIFEST.sha256 —— superwhale-bundle-personal 清单（#52 B0→B3 定版批；v0.2.0 217-C 更新；v0.2.1 #224-3 增 superagent）
+# MANIFEST.sha256 —— superwhale-bundle-personal 清单（#52 B0→B3 定版批；v0.2.0 217-C 更新；v0.2.1 #224-3 增 superagent；v0.2.3 #232 增 0.4.0-rc.1 适配）
 # 数据行 = 标准 sha256sum 格式（sha256sum -c 可验）；其余为 # 注释行（GNU coreutils -c 忽略注释行）
 # dsh-reme-lite-0.6.0-cf98b76.tgz · 76199 B · 来源=refer/dsh-reme-lite@cf98b76 本地重打（仅改 engines.dsh → ^0.2.1-alpha.2 || ^0.3.0-rc.4）
 #   npm=dsh-reme-lite@0.6.0（tar 实读 package/package.json）· 包内自带 cordis.patch.yml（node-memory 隔离组 insert）
 #   peerDependencies 仍 @deepseek-ai/schemastery: 3.18.5（精确；0.3.0 ~3.20.1 下报 missing peer 警告，运行见 #221 报告）
-# dsh-superagent-sw-0.1.0-1756eb0.tgz · 244027 B · 来源=fork 仓 dsh-superagent-sw@1756eb0（#110/#125 适配结论：
-#   peer 放宽 cordis >=4.0.5-alpha.1 <5 / schemastery >=3.18.5-alpha.1 <4；engines.dsh ^0.2.1-alpha.2）
+# dsh-superagent-sw-0.1.0-6930d37.tgz · 244195 B · 来源=fork 仓 dsh-superagent-sw@6930d37（由 #125 同 pin 1756eb0 派生；#232 适配 DSH 0.4.0-rc.1）
+#   peer 放宽 cordis >=4.0.5-alpha.1 <5 / schemastery >=3.18.5-alpha.1 <4 / dsh-* >=0.2.1-alpha.2 <0.5.0；engines.dsh ^0.2.1-alpha.2 || ^0.3.0-rc.4 || ^0.4.0-rc.1
+#   6930d37：stateDir 接受 Windows 绝对路径；主 Session tools.restrict allow 按实际继承工具过滤（Windows 无 bash，补 pwsh）
 #   v0.2.1 随包（#224-3）：独立 profile superagent 形态，#231 起默认随包自动装，见 NOTICE §随包-2 与 QUICKSTART §7
 #   （原 §3 指针系笔误、#231 校准）；tarball 自带 LICENSE（MIT）、未携带 NOTICE.md（fork files 缺口，NOTICE 如实声明）
 # LICENSE=Apache-2.0；NOTICE=上游/周边组件钉版与随包/未纳入声明（随包 files 携带；NOTICE 指纹随 #231 文档校准更新）
 c76eeecca11e61d5c327193e80c5d6440161de8f59c4f4323958978fcbc58e3e  vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-e16f877f1f7a2338da8cbe1501202b154d582d8c3ab4700065a1fae7fabd08b6  vendor/dsh-superagent-sw-0.1.0-1756eb0.tgz
+5a61c962acc5c342acbbaee2f80cb0c1f6c6b46645a1989704a422a3b709593e  vendor/dsh-superagent-sw-0.1.0-6930d37.tgz
 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
-01fbc6e83a97c196695313a3e84c8489f5da05fdb7c1d821df0260dcd8b8b138  NOTICE
+0cb4edbcf56033d7355229c3a6b49ba3d879aaa13d6bfc9839b250a7afb8ffa6  NOTICE

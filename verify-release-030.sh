@@ -30,7 +30,7 @@ for f in package/package.json package/lib/index.js package/cordis.patch.yml pack
   if grep -qx "$f" "$TARLIST"; then ok "1.4 tarball 含 $f" 1; else ok "1.4 tarball 含 $f" 0; fi
 done
 MAN="$OUT/manifest.txt"; if sha256sum -c MANIFEST.sha256 >"$MAN" 2>&1; then ok "1.5 MANIFEST.sha256 逐字节校验（reme-lite vendor）" 1; else ok "1.5 MANIFEST.sha256 逐字节校验" 0 "$(cat "$MAN")"; fi
-eq "1.6 engines.dsh 并集 ^0.2.1-rc.4 || ^0.3.0-rc.4" "$(node -p "require('./package.json').engines.dsh")" '^0.2.1-rc.4 || ^0.3.0-rc.4'
+eq "1.6 engines.dsh 并集 ^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1" "$(node -p "require('./package.json').engines.dsh")" '^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1'
 eq "1.7 README 首行含「非上游、非官方」" "$(head -1 README.md | grep -c '非上游、非官方')" 1
 cp vendor/dsh-reme-lite-0.6.0-cf98b76.tgz "$PACK/vendor/"
 PAGE_BYTES=$(stat -c%s carrier/workbench.html)
