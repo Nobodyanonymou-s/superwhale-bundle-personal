@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.4] - 2026-12-27
+
+### 个人控制台新增 Superagent 设置（#233）
+
+- **载体**：新增 personal-only 代理 `GET /superagent/status`、`PUT /superagent/executor`、`PUT /superagent/eval`；只连本机 loopback orchestrator（端口读 superagent profile 的 webserver 配置，可用 `SUPERWHALE_ORCHESTRATOR_URL` / `SUPERWHALE_ORCHESTRATOR_PORT` 覆盖）。载体从侧车启动日志（或 `SUPERWHALE_ORCHESTRATOR_TOKEN`）取 `dsh web …?token=`，进程内换取 cookie 后带 `x-orchestrator-request:1` 调面板 API；token 不进入响应/对象/房史。
+- **个人控制台**（`workbench-ts/src/settings/personal.tsx`）：新增「Superagent」一节，显示 orchestrator 状态（运行/排队/上限/暂停）、可改 **并行工单数 maxWorkers（1–16）** 与 **评估模式 eval.mode（off/observe/auto）**；保存用 block revision 乐观锁，409 提示冲突重试。未连接侧车时显示明确错误 + 重试，不阻塞其他控制台设置。
+- **页面**：workbench 重建为 357,138 B（`f9ed186cac48e4a2…`），经 PersonalConsole 的 PERSONAL 门控渲染；团队形态路径不变。
+- 构建辅助：`workbench-ts/node-deps.mjs` 在 Windows 用 `pathToFileURL` 解析 esbuild 入口（原绝对路径 import 在 Windows 报 ERR_UNSUPPORTED_ESM_URL_SCHEME）。
+
 ## [0.2.3] - 2026-12-27
 
 ### DSH 0.4.0-rc.1 适配

@@ -1419,6 +1419,81 @@ function roadmapStatus(roadmapMd) {
   return out
 }
 
+// ── #233（personal console）：superagent 侧车设置代理 ───────────────────────────────
+// 仅 PERSONAL 路由可见；只连本机 loopback orchestrator。侧车的 DSH webserver 要 cookie 登录：
+// 先读面板启动日志里的 dsh web: …?token=…，用一次 GET /?token= 换 cookie，再带 x-orchestrator-request:1。
+// token 只在进程内换 cookie，不写回响应/对象/房史。地址/端口可 env 覆盖；默认读 superagent profile 的 webserver port。
+const SA_STATE_ROOT = path.join(os.homedir(), '.superwhale', 'superagent-state')
+let saSession = { base: '', cookie: '' }
+function saBaseUrl() {
+  const env = String(process.env.SUPERWHALE_ORCHESTRATOR_URL || '').trim()
+  if (env) return env.replace(/\/+$/, '')
+  let port = String(process.env.SUPERWHALE_ORCHESTRATOR_PORT || '').trim()
+  if (!port) {
+    try {
+      const dshHome = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+      const yml = fs.readFileSync(path.join(dshHome, 'profiles', 'superagent', 'cordis.patch.yml'), 'utf8')
+      const m = yml.match(/- id:\s*webserver\b[\s\S]{0,240}?\bport:\s*(\d+)/)
+      if (m) port = m[1]
+    } catch { /* 未配置 profile 时走默认端口 */ }
+  }
+  return `http://127.0.0.1:${port || '3180'}`
+}
+function saToken(base) {
+  const direct = String(process.env.SUPERWHALE_ORCHESTRATOR_TOKEN || '').trim()
+  if (direct) return direct
+  const port = new URL(base).port || '80'
+  const files = [
+    path.join(SA_STATE_ROOT, 'orchestrator.token'),
+    path.join(SA_STATE_ROOT, 'sidecar-out.log'),
+    path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'logs', 'web.log'),
+  ]
+  for (const f of files) {
+    try {
+      const txt = fs.readFileSync(f, 'utf8')
+      for (const line of [...txt.split(/\r?\n/)].reverse()) {
+        const m = line.match(/dsh web: http:\/\/(?:127\.0\.0\.1|localhost):(\d+)\/\?token=([A-Za-z0-9_-]+)/)
+        if (m && m[1] === port) return m[2]
+      }
+    } catch { /* 下一个候选文件 */ }
+  }
+  return ''
+}
+async function saOrchestrator(method, apiPath, body) {
+  const base = saBaseUrl()
+  const call = async (cookie) => {
+    const r = await fetch(`${base}/orchestrator/api/${apiPath}`, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-orchestrator-request': '1', ...(cookie ? { cookie } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    })
+    const text = await r.text()
+    let data = null
+    try { data = text ? JSON.parse(text) : null } catch { /* non-JSON error */ }
+    return { status: r.status, data, text }
+  }
+  const login = async () => {
+    const token = saToken(base)
+    if (!token) throw new Error('未找到 superagent 侧车 token（请先启动 superagent 侧车，或设置 SUPERWHALE_ORCHESTRATOR_TOKEN）')
+    const r = await fetch(`${base}/?token=${encodeURIComponent(token)}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })
+    const raw = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie')].filter(Boolean)
+    const cookie = raw.map((x) => String(x).split(';')[0]).join('; ')
+    if (!cookie) throw new Error(`superagent 面板登录未返回 cookie（HTTP ${r.status}）`)
+    saSession = { base, cookie }
+    return cookie
+  }
+  let cookie = saSession.base === base ? saSession.cookie : ''
+  if (!cookie) cookie = await login()
+  let r = await call(cookie)
+  if (r.status === 401) {
+    saSession = { base: '', cookie: '' }
+    cookie = await login()
+    r = await call(cookie)
+  }
+  return r
+}
+
 // ── HTTP ──────────────────────────────────────────────
 const json = (res, code, body) => {
   if (res.headersSent) { try { res.end() } catch { /* closed */ } return } // G0 B1a: headersSent guard (second writeHead would crash)
@@ -1784,6 +1859,52 @@ const routes = async (req, res, url) => {
       .run(rid, 'repos-config', content, at, w.by, null, sha256, null, w.claimed)
     reposKick()   // #226：保存成功后触发一次采集（个人形态 2s 防抖；团队形态无操作——采集由宿主 collect.py 承担）
     return json(res, 200, { ok: true, config: JSON.parse(content), sha256: sha256.slice(0, 16), updated_at: at, updated_by: w.by })
+  }
+
+  // ── #233（personal console）：superagent 状态 / worker 并发 / 评估模式 ──
+  if (PERSONAL && req.method === 'GET' && pathname === '/superagent/status') {
+    try {
+      const [st, cfg] = await Promise.all([saOrchestrator('GET', 'state'), saOrchestrator('GET', 'settings')])
+      if (st.status !== 200 || cfg.status !== 200) return json(res, 502, { error: `superagent 返回 HTTP ${st.status}/${cfg.status}` })
+      const ex = cfg.data?.blocks?.executor || {}
+      const ev = cfg.data?.blocks?.eval || {}
+      return json(res, 200, {
+        ok: true, base: saBaseUrl(), load: st.data?.load || null, paused: st.data?.paused === true,
+        executor: { revision: ex.revision ?? 0, value: ex.value || {} },
+        eval: { revision: ev.revision ?? 0, value: ev.value || {} },
+      })
+    } catch (e) { return json(res, 503, { error: `superagent 侧车未连接：${String(e?.message || e)}` }) }
+  }
+  if (PERSONAL && req.method === 'PUT' && pathname === '/superagent/executor') {
+    try {
+      const b = await readBody(req, res)
+      const n = Number(b?.maxWorkers)
+      if (!Number.isInteger(n) || n < 1 || n > 16) return json(res, 400, { error: 'maxWorkers 须 1–16 的整数' })
+      const cur = await saOrchestrator('GET', 'settings')
+      if (cur.status !== 200) return json(res, 502, { error: `superagent 读取设置失败 HTTP ${cur.status}` })
+      const blk = cur.data?.blocks?.executor || {}
+      const value = { ...(blk.value || {}), maxWorkers: n }
+      const revision = Number.isInteger(b?.revision) ? b.revision : (blk.revision ?? 0)
+      const up = await saOrchestrator('PUT', 'settings/executor', { value, revision })
+      if (up.status === 409) return json(res, 409, { error: 'superagent 设置已被别处修改，请刷新后重试' })
+      if (up.status !== 200) return json(res, 502, { error: String(up.data?.error || `superagent 保存失败 HTTP ${up.status}`) })
+      return json(res, 200, { ok: true, executor: { value, revision: up.data?.revision ?? revision } })
+    } catch (e) { return json(res, 503, { error: `superagent 侧车未连接：${String(e?.message || e)}` }) }
+  }
+  if (PERSONAL && req.method === 'PUT' && pathname === '/superagent/eval') {
+    try {
+      const b = await readBody(req, res)
+      if (!['off', 'observe', 'auto'].includes(b?.mode)) return json(res, 400, { error: 'mode 须 off/observe/auto' })
+      const cur = await saOrchestrator('GET', 'settings')
+      if (cur.status !== 200) return json(res, 502, { error: `superagent 读取设置失败 HTTP ${cur.status}` })
+      const blk = cur.data?.blocks?.eval || {}
+      const value = { ...(blk.value || {}), mode: b.mode }
+      const revision = Number.isInteger(b?.revision) ? b.revision : (blk.revision ?? 0)
+      const up = await saOrchestrator('PUT', 'settings/eval', { value, revision })
+      if (up.status === 409) return json(res, 409, { error: 'superagent 设置已被别处修改，请刷新后重试' })
+      if (up.status !== 200) return json(res, 502, { error: String(up.data?.error || `superagent 保存失败 HTTP ${up.status}`) })
+      return json(res, 200, { ok: true, eval: { value, revision: up.data?.revision ?? revision } })
+    } catch (e) { return json(res, 503, { error: `superagent 侧车未连接：${String(e?.message || e)}` }) }
   }
 
   // ── 账号面（2026-09-23）──────────────────────────────
