@@ -6,7 +6,8 @@
   "type": "module",
   "main": "lib/index.js",
   "exports": { ".": "./lib/index.js", "./cordis.patch.yml": "./cordis.patch.yml", "./package.json": "./package.json" },
-  "files": ["lib/index.js", "cordis.patch.yml", "carrier/", "vendor/", "LICENSE", "NOTICE", "MANIFEST.sha256", "README.md", "QUICKSTART.md", "CHANGELOG.md"],
+  "scripts": { "test": "node --test" },
+  "files": ["lib/index.js", "cordis.patch.yml", "carrier/", "vendor/", "LICENSE", "NOTICE", "MANIFEST.sha256", "README.md", "CHANGELOG.md"],
   "engines": { "node": ">=22.19.0", "dsh": "^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1" },
   "dsh": { "manifestVersion": 1, "bundle": { "patch": "./cordis.patch.yml" } }
 }
