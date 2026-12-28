@@ -72,7 +72,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: PANEL_ID,
-          order: 15,
+          order: 11,
           locale: NS,
           label: () => t('panel'),
         }, (props) => h(WorkbenchIcon, props))), NS + ':sidebar-row')

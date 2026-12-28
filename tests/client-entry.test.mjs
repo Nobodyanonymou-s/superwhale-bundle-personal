@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url)
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 
 test('client entry manifest: web client export, sidebar activation, packaged files', () => {
-  assert.equal(pkg.version, '0.2.18')
+  assert.equal(pkg.version, '0.2.19')
   assert.equal(pkg.exports['./client'], './client.js')
   assert.ok(pkg.files.includes('client.js'))
   assert.equal(pkg.dsh.client.platform, 'web')
@@ -49,7 +49,7 @@ test('client entry registers the automations-below panel row and main panel', as
     const row = regs.get('sidebar.panellist')
     assert.ok(row)
     assert.equal(row.options.id, 'superwhale-workbench')
-    assert.equal(row.options.order, 15)
+    assert.equal(row.options.order, 11)
     assert.equal(row.options.label(), '工作台')
     const icon = row.component({ size: 16 })
     const iconSvg = icon.type(icon.props)
