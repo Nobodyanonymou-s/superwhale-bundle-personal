@@ -2,7 +2,7 @@
 
 一个随 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 启动的本地 AI 工作台：把对话、计划、仓库动态、架构图、长期记忆和 agent 编排收进一个页面。
 
-**包名**：`superwhale-bundle-personal` · **版本**：0.2.13 · **形态**：DSH bundle + 本机 loopback 服务
+**包名**：`superwhale-bundle-personal` · **版本**：0.2.16 · **形态**：DSH bundle + 本机 loopback 服务
 
 ## 设计取向
 
@@ -39,10 +39,10 @@
 从发布 tarball 开始（tarball 内含 `package/vendor/`）：
 
 ```bash
-tar -xzf superwhale-bundle-personal-0.2.13.tgz
+tar -xzf superwhale-bundle-personal-0.2.16.tgz
 
 dsh plugin --profile web add ./package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile web add ./superwhale-bundle-personal-0.2.13.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.16.tgz
 ```
 
 采用两步安装的原因是：bundle 使用外置 vendor 依赖来适配 pnpm 对 tarball 内 `file:` 依赖的解析方式。`dsh-reme-lite` 通过自己的 `cordis.patch.yml` 插入 `node-memory` 行，bundle 的 patch 只插入 `superwhale-carrier`，每行保持单一来源。
