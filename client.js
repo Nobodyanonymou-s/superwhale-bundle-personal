@@ -1,35 +1,37 @@
-// SuperWhale Workbench entry in DSH's sidebar, beside the New Session button.
-// The host plugin serves GET /superwhale -> current carrier URL, so the link
-// survives carrier restarts and OS-assigned port changes.
+// SuperWhale Workbench global panel entry (below 自动化任务 in DSH's sidebar).
+// The Host injects the absolute /superwhale URL because DSH Desktop's page origin
+// is dsh-app://app; relative URLs would resolve inside the app scheme.
 window.__ModuleLoader__.load({
   id: 'superwhale-bundle-personal',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const NS = 'superwhale-workbench-entry'
+    const PANEL_ID = 'superwhale-workbench'
     const DICT = {
-      zh: { open: '打开 SuperWhale 工作台' },
-      en: { open: 'Open SuperWhale Workbench' },
+      zh: { panel: '工作台', panelTitle: 'SuperWhale 工作台', openExternal: '在新窗口打开' },
+      en: { panel: 'Workbench', panelTitle: 'SuperWhale Workbench', openExternal: 'Open in new window' },
     }
     const CSS = [
-      '.sw-wb-entry{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;',
-      'height:38px;width:38px;padding:0;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);',
-      'background:var(--dsw-alias-button-elevated-fill);color:var(--dsw-alias-label-primary);',
-      'font:500 14px/22px inherit;text-decoration:none;white-space:nowrap;cursor:pointer;',
-      'transition:background-color .15s var(--ds-ease-in-out)}',
-      '.sw-wb-entry.is-wide{width:auto;padding:0 12px}',
-      '.sw-wb-entry:hover{background:var(--dsw-alias-button-floating-hover)}',
-      '.sw-wb-entry:focus-visible{outline:2px solid var(--dsw-alias-label-highlight,var(--dsw-alias-label-primary));outline-offset:2px}',
-      '.sw-wb-entry.is-rail{width:36px;height:36px;border-color:transparent;background:transparent;color:var(--dsw-alias-label-secondary)}',
-      '.sw-wb-entry.is-rail:hover{background-color:var(--dsw-alias-interactive-bg-hover)}',
-      '.sw-wb-entry svg{flex:none;display:block}',
-      '@media(prefers-reduced-motion:reduce){.sw-wb-entry{transition:none}}',
+      '.sw-wb-entry-icon{display:block;flex:none}',
+      '.sw-wb-panel{box-sizing:border-box;display:flex;flex-direction:column;width:100%;height:100%;min-height:0}',
+      '.sw-wb-panel-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;height:36px;padding:0 14px;',
+      'border-bottom:1px solid var(--dsw-alias-border-l3,rgba(127,127,127,.25));font:500 12px/1.4 inherit;color:var(--dsw-alias-label-secondary)}',
+      '.sw-wb-panel-link{color:inherit;text-decoration:none;white-space:nowrap}',
+      '.sw-wb-panel-link:hover{text-decoration:underline}',
+      '.sw-wb-panel-frame{flex:1;display:block;width:100%;min-height:0;border:0;background:#f5f0e6}',
     ].join('')
 
-    function WorkbenchIcon() {
+    function getEntryUrl() {
+      const meta = typeof document !== 'undefined' && document.querySelector('meta[name="superwhale-entry-url"]')
+      return (meta && meta.getAttribute('content')) || '/superwhale'
+    }
+
+    function WorkbenchIcon({ size = 18 }) {
       return h('svg', {
-        viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor',
+        viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor',
         strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true',
+        className: 'sw-wb-entry-icon',
       },
         h('rect', { x: 3, y: 4, width: 18, height: 16, rx: 3 }),
         h('path', { d: 'M3 9h18' }),
@@ -37,26 +39,19 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function WorkbenchEntry({ children, wide, t }) {
-      const label = t('open')
-      const meta = typeof document !== 'undefined' && document.querySelector('meta[name="superwhale-entry-url"]')
-      const href = (meta && meta.getAttribute('content')) || '/superwhale'
-      return h(React.Fragment, null,
-        h('style', { key: 'sw-wb-entry-style' }, CSS),
-        children,
-        h('a', {
-          key: 'sw-wb-entry-link',
-          className: 'sw-wb-entry ' + (wide ? 'is-wide' : 'is-rail'),
-          href,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          'aria-label': label,
-          title: label,
-          'data-superwhale-entry': 'true',
-        },
-          h(WorkbenchIcon),
-          wide ? h('span', null, '工作台') : null,
+    function WorkbenchPanel({ t }) {
+      const url = getEntryUrl()
+      return h('div', { className: 'sw-wb-panel', 'data-superwhale-panel': 'true' },
+        h('div', { className: 'sw-wb-panel-bar' },
+          h('span', null, t('panelTitle')),
+          h('a', { className: 'sw-wb-panel-link', href: url, target: '_blank', rel: 'noopener noreferrer' }, t('openExternal')),
         ),
+        h('iframe', {
+          className: 'sw-wb-panel-frame',
+          src: url,
+          title: t('panelTitle'),
+          allow: 'clipboard-read; clipboard-write',
+        }),
       )
     }
 
@@ -65,11 +60,27 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const t = ctx.locale.bind(NS)
         ctx.effect(() => ctx.locale.register(NS, DICT), NS + ':dict')
-        ctx.effect(() => ctx.slots.inject('sidebar.session.action', () => ctx.slots.register({
-          name: 'sidebar.session.action',
-          id: 'superwhale-workbench-entry',
-          order: 10,
-        }, (props) => h(WorkbenchEntry, { ...props, t }))), NS + ':slot')
+        ctx.effect(() => {
+          // Inject the tiny style sheet once into the document head.
+          if (typeof document === 'undefined' || !document.head || document.getElementById('superwhale-workbench-style')) return () => {}
+          const style = document.createElement('style')
+          style.id = 'superwhale-workbench-style'
+          style.textContent = CSS
+          document.head.appendChild(style)
+          return () => { try { style.remove() } catch {} }
+        }, NS + ':style')
+        ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: PANEL_ID,
+          order: 15,
+          locale: NS,
+          label: () => t('panel'),
+        }, (props) => h(WorkbenchIcon, props))), NS + ':sidebar-row')
+        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: PANEL_ID,
+          locale: NS,
+        }, (props) => h(WorkbenchPanel, { ...props, t }))), NS + ':main-panel')
       },
     }
   },

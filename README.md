@@ -23,7 +23,7 @@
 | Agent / Superagent | 控制台建号可写人设 / 系统提示词；`@name` 直接调用，也可被 superagent 当作 worker；侧车随包安装 |
 | 长期记忆 | 随包 `dsh-reme-lite`：`memory_search` / `memory_write` / `memory_dream` / `memory_schedule`，数据保存在本地 Markdown 工作区 |
 | EDD 记账 | 可选的工时/贡献记账层，本机主人可在控制台开启 |
-| DSH 左侧入口 | 侧栏「新会话」旁带「工作台」按钮，点击新窗口打开工作台；`/superwhale` 始终指向当前载体端口 |
+| DSH 左侧入口 | 侧栏全局面板区「自动化任务」下方的「工作台」按钮，点击进入内嵌工作台主面板（并可在新窗口打开）；`/superwhale` 始终指向当前载体端口 |
 
 工作台页面是预构建的 `carrier/workbench.html`；卡片栏最多同时显示 3 张，显示哪 3 张保存在各浏览器 localStorage 中，五个候选始终可切换。
 
@@ -70,7 +70,7 @@ DSH_HOME="$HOME/.dsh-sw" dsh --profile web --host 127.0.0.1 --port 0
 
 在浏览器打开该地址即可进入工作台。
 
-安装并在 DSH 中启用后，侧栏顶部「新会话」按钮右侧会出现「工作台」入口（收起侧栏时显示图标按钮），点击即在新窗口打开工作台。Host 插件通过 `webServer.tapIndex` 向首页注入 `<meta name="superwhale-entry-url">`（当前 DSH Host 的绝对地址 `http://…/superwhale`），客户端读取后挂到链接上；DSH Desktop 的页面的 origin 是 `dsh-app://app`，绝对地址才能由桌面壳交给系统浏览器打开。这个入口由 Host 插件 302 到当前实际载体端口，因此重载或重启后端口变化无需改链接。
+安装并在 DSH 中启用后，侧栏全局导航的「自动化任务」下方会出现「工作台」入口（同样支持折叠窄栏）。点击后选中 DSH 主面板 `superwhale-workbench`，内嵌显示当前工作台；面板顶栏的「在新窗口打开」链接仍可交给系统浏览器打开。Host 插件通过 `webServer.tapIndex` 向首页注入 `<meta name="superwhale-entry-url">`（当前 DSH Host 的绝对地址 `http://…/superwhale`），客户端读取后同时用于 iframe 与外部链接；DSH Desktop 的页面 origin 是 `dsh-app://app`，绝对地址才能正常访问 Host 路由。入口由 Host 插件 302 到当前实际载体端口，因此重载或重启后端口变化无需改链接。
 
 ### 数据位置
 

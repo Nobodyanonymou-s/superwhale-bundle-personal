@@ -31,7 +31,13 @@ const sh = (args, cwd) => new Promise((resolve) => {
 })
 
 const sha256Hex = (s) => createHash('sha256').update(s).digest('hex')
-const dayStr = (offset) => new Date(Date.now() - offset * 86400_000).toISOString().slice(0, 10)
+// git log --date=short uses the local timezone; keep digest day keys in the same
+// calendar so commits made just after local midnight are not dropped into a
+// future UTC day.
+const dayStr = (offset) => {
+  const d = new Date(Date.now() - offset * 86400_000)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 /** 读配置（general/repos-config；无对象 = 未配置=零仓，不算错）。 */
 const readConfig = (db) => {

@@ -6,15 +6,16 @@ const root = new URL('../', import.meta.url)
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 
 test('client entry manifest: web client export, sidebar activation, packaged files', () => {
-  assert.equal(pkg.version, '0.2.17')
+  assert.equal(pkg.version, '0.2.18')
   assert.equal(pkg.exports['./client'], './client.js')
   assert.ok(pkg.files.includes('client.js'))
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.equal(pkg.dsh.client.immediately, true)
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar'))
+  assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-layout'))
 })
 
-test('client entry registers the sidebar HOC slot with /superwhale link', async () => {
+test('client entry registers the automations-below panel row and main panel', async () => {
   let definition
   globalThis.window = { __ModuleLoader__: { load(d) { definition = d } } }
   globalThis.document = { querySelector: () => ({ getAttribute: () => 'http://127.0.0.1:59979/superwhale' }) }
@@ -30,35 +31,46 @@ test('client entry registers the sidebar HOC slot with /superwhale link', async 
       throw new Error('unexpected require: ' + name)
     })
     assert.deepEqual(plugin.inject, ['slots', 'locale'])
-    let slotName, registration
+    const regs = new Map()
     const ctx = {
       locale: {
-        bind: (ns) => (key) => key === 'open' ? '打开 SuperWhale 工作台' : key,
+        bind: (ns) => (key) => ({ panel: '工作台', panelTitle: 'SuperWhale 工作台', openExternal: '在新窗口打开' })[key] || key,
         register: (ns, dict) => () => {},
       },
       slots: {
-        inject: (name, cb) => { slotName = name; return cb() },
-        register: (options, component) => { registration = { options, component }; return () => {} },
+        inject: (name, cb) => { const dispose = cb(); return dispose },
+        register: (options, component) => { regs.set(options.name, { options, component }); return () => {} },
       },
       effect: (fn) => { fn() },
     }
     plugin.apply(ctx)
-    assert.equal(slotName, 'sidebar.session.action')
-    assert.equal(registration.options.id, 'superwhale-workbench-entry')
-    const element = registration.component({ wide: true, children: { marker: 'children' } })
-    const tree = element.type(element.props)
-    const link = tree.children.find((c) => c && c.type === 'a')
-    assert.ok(link)
+    assert.equal(regs.has('sidebar.session.action'), false)
+
+    const row = regs.get('sidebar.panellist')
+    assert.ok(row)
+    assert.equal(row.options.id, 'superwhale-workbench')
+    assert.equal(row.options.order, 15)
+    assert.equal(row.options.label(), '工作台')
+    const icon = row.component({ size: 16 })
+    const iconSvg = icon.type(icon.props)
+    assert.equal(iconSvg.type, 'svg')
+    assert.equal(iconSvg.props.width, 16)
+
+    const main = regs.get('main')
+    assert.ok(main)
+    assert.equal(main.options.key, 'superwhale-workbench')
+    const panelEl = main.component({})
+    const panel = panelEl.type(panelEl.props)
+    assert.equal(panel.props['data-superwhale-panel'], 'true')
+    const iframe = panel.children.find((c) => c && c.type === 'iframe')
+    assert.ok(iframe)
+    assert.equal(iframe.props.src, 'http://127.0.0.1:59979/superwhale')
+    assert.equal(iframe.props.title, 'SuperWhale 工作台')
+    const bar = panel.children.find((c) => c && c.props && c.props.className === 'sw-wb-panel-bar')
+    const link = bar.children.find((c) => c && c.type === 'a')
     assert.equal(link.props.href, 'http://127.0.0.1:59979/superwhale')
     assert.equal(link.props.target, '_blank')
-    assert.equal(link.props['aria-label'], '打开 SuperWhale 工作台')
-    assert.equal(link.props['data-superwhale-entry'], 'true')
-    assert.ok(link.children.some((c) => c && c.type === 'span' && c.children[0] === '工作台'))
-    const railElement = registration.component({ wide: false, children: null })
-    const rail = railElement.type(railElement.props)
-    const railLink = rail.children.find((c) => c && c.type === 'a')
-    assert.ok(railLink.props.className.includes('is-rail'))
-    assert.ok(!railLink.children.some((c) => c && c.type === 'span'))
+    assert.equal(link.children[0], '在新窗口打开')
   } finally {
     delete globalThis.window
     delete globalThis.document

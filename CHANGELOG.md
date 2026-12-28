@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.18] - 2026-12-28
+
+### DSH 左侧入口下移为全局面板
+
+- 入口从 `sidebar.session.action`（新会话旁）移到 `sidebar.panellist` 全局面板列表，`order: 15`，位于「自动化任务」（10）和「代码评审」（20）之间。
+- 对应注册 `main` 面板 `superwhale-workbench`：点击后在 DSH 主区域内嵌当前工作台（iframe），顶栏保留「在新窗口打开」链接作为备用。
+- 删除新会话行的 HOC；`dsh.client.inject` 补 `@deepseek-ai/dsh-client-ui-layout`。测试 15 项仍通过。
+- 采集器 digest 日期改用本地日历日，与 `git log --date=short` 对齐（修复跨本地午夜时当天 commit 掉出 14 天窗口）。
+
 ## [0.2.17] - 2026-12-28
 
 ### DSH 左侧入口
