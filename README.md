@@ -2,7 +2,7 @@
 
 一个随 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 启动的本地 AI 工作台：把对话、计划、仓库动态、架构图、长期记忆和 agent 编排收进一个页面。
 
-**包名**：`superwhale-bundle-personal` · **版本**：0.2.12 · **形态**：DSH bundle + 本机 loopback 服务
+**包名**：`superwhale-bundle-personal` · **版本**：0.2.13 · **形态**：DSH bundle + 本机 loopback 服务
 
 ## 设计取向
 
@@ -39,10 +39,10 @@
 从发布 tarball 开始（tarball 内含 `package/vendor/`）：
 
 ```bash
-tar -xzf superwhale-bundle-personal-0.2.12.tgz
+tar -xzf superwhale-bundle-personal-0.2.13.tgz
 
 dsh plugin --profile web add ./package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile web add ./superwhale-bundle-personal-0.2.12.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.13.tgz
 ```
 
 采用两步安装的原因是：bundle 使用外置 vendor 依赖来适配 pnpm 对 tarball 内 `file:` 依赖的解析方式。`dsh-reme-lite` 通过自己的 `cordis.patch.yml` 插入 `node-memory` 行，bundle 的 patch 只插入 `superwhale-carrier`，每行保持单一来源。
@@ -222,8 +222,8 @@ node --check lib/index.js
 
 - `tests/carrier.test.mjs`（5 个测试）：以临时 SQLite 与随机端口启动完整个人载体，覆盖 `/features` / 健康检查 / 页面、单用户路由裁剪、计划与依赖、仓库配置校验、Agent 开关与建号 / 人设 / roster、EDD 开关、架构状态降级。
 - `tests/repos-collector.test.mjs`（3 个测试）：在临时 git 仓库上运行真实采集器，验证 14 天 commit digest、空配置输出，以及 Issue 监听（过滤 pull_request、不请求 `/pulls`）。
-- `tests/arch-svg-style.test.mjs`（3 个测试）：验证 archify 页面级主题变量与 SVG 基类会被内联进提取出的 `<svg>`，且不把 `body`、`:root`、`.toolbar` 等宿主页面规则泄漏到工作台。
-- 当前共 **11** 个测试。运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+；本机在 24.x 验证）。某些受限沙箱会禁止 Node 子进程，请在允许子进程的终端执行。
+- `tests/arch-svg-style.test.mjs`（4 个测试）：验证 archify 页面级主题变量与 SVG 基类会被内联进提取出的 `<svg>`、不泄漏宿主规则，以及说明卡 HTML 的去缩进。
+- 当前共 **12** 个测试。运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+；本机在 24.x 验证）。某些受限沙箱会禁止 Node 子进程，请在允许子进程的终端执行。
 
 工作台前端在 `workbench-ts` 中通过 `node build.mjs` 构建为 `workbench.html` 后放入 `carrier/`；本仓库携带预构建产物。修改 `carrier/chat.mjs` 后可重新 `pnpm pack` 并从发布路径安装 / 重载；部分 DSH 版本热更新会继续命中旧 ESM 模块，重启 DSH 即可刷新。
 

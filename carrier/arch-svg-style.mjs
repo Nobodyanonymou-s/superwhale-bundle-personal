@@ -173,3 +173,14 @@ export function inlineArchSvgStyles(html, svg) {
   if (!/\sdata-theme=/.test(root)) root = root.replace(/^<svg\b/, '<svg data-theme="light"')
   return root + style + svg.slice(open[0].length)
 }
+
+/**
+ * archify indents the cards markup by 6 spaces. `mountStrictHtml` passes it
+ * through marked before DOMPurify; after the first card ends with a blank line,
+ * the indented following cards are parsed as an indented code block and their
+ * HTML is shown verbatim. Strip line-leading indentation so every card starts
+ * at column 0 and is parsed as HTML.
+ */
+export function normalizeArchCards(html) {
+  return String(html ?? '').replace(/^[ \t]+/gm, '')
+}

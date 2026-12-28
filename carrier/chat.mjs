@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { spawn } from 'node:child_process'
 import { createReposCollector } from './repos-collect.mjs'   // #226（tooling-req #226）：个人形态仓库采集器（团队形态不调度不采集，见 start() 的 PERSONAL 门控）
-import { inlineArchSvgStyles } from './arch-svg-style.mjs'   // archify deliver 的页面级主题变量/SVG 基类随 <svg> 自包含（否则个人架构卡默认为黑）
+import { inlineArchSvgStyles, normalizeArchCards } from './arch-svg-style.mjs'   // archify deliver 的页面级主题变量/SVG 基类随 <svg> 自包含（否则个人架构卡默认为黑）
 
 // ── B1（#52 去多人裁剪层，2026-12-05）：个人形态单一来源（服务端 env，import 期求值）──
 //   PERSONAL=1 ⇒ 个人形态：内部强制 CHAT_AUTH=0（覆盖 env，见 :128）、强制 loopback 绑定、多人房间管理面路由级 404。
@@ -1367,7 +1367,7 @@ function archExtract(html) {
       depth += m[0] === '</div>' ? -1 : 1
       if (depth === 0) { ce = re.lastIndex; break }
     }
-    if (ce >= 0) cardsHtml = html.slice(ci, ce)   // 扫不到归零（未闭合）⇒ null，前端只换 svg
+    if (ce >= 0) cardsHtml = normalizeArchCards(html.slice(ci, ce))   // 扫不到归零（未闭合）⇒ null，前端只换 svg；去缩进防 Markdown 把后两张卡当代码块
   }
   // archify 3.x 把主题变量与 .c-*/.t-* 基类放在页面级 <style> 中；只取 <svg> 会丢掉它们。
   // 让个人工作台（普通 div 内挂 SVG）和团队 iframe 换图都能独立出正确颜色。

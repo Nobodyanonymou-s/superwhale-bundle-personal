@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { inlineArchSvgStyles } from '../carrier/arch-svg-style.mjs'
+import { inlineArchSvgStyles, normalizeArchCards } from '../carrier/arch-svg-style.mjs'
 
 const HTML = `<!doctype html><html><head>
 <style>body { color: red; } .toolbar { display: flex; }</style>
@@ -41,4 +41,11 @@ test('inlineArchSvgStyles does not leak the page body/:root or toolbar rules', (
 
 test('inlineArchSvgStyles leaves SVG without an archify stylesheet unchanged', () => {
   assert.equal(inlineArchSvgStyles('<html><body><svg><rect/></svg></body></html>', SVG), SVG)
+})
+
+test('normalizeArchCards removes indentation so every card is parsed as HTML', () => {
+  const cards = '<div class="cards">\n      <div class="card">A</div>\n\n      <div class="card">B</div>\n</div>'
+  const out = normalizeArchCards(cards)
+  assert.match(out, /\n\n<div class="card">B<\/div>/)
+  assert.doesNotMatch(out, /\n +<div/)
 })
