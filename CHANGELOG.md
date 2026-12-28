@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.11] - 2026-12-28
+
+### Superagent Windows GitHub CLI 探测修复
+
+- `dsh-superagent-sw` 更新到 `cf86c49`（245,794 B，sha256 `1a794935…`）：Windows 上配置 GitHub Source 时，`workerProbe` 原先把 `env NAME=VALUE ...` 当程序启动，Windows 没有 `env` 可执行文件导致 `spawn env ENOENT`、控制台保存 GitHub 源失败。现在 win32 直接把 `NAME=VALUE` 前缀应用到子进程环境再运行目标程序，POSIX 保持不变。
+- 现在可在个人版控制台/管理 API 配置 GitHub 源：`repository: Nobodyanonymou-s/superwhale-bundle-personal`，`cli: C:/Program Files/GitHub CLI/gh.exe`，`observeIssues: true`，`observePulls: false`（其余开关 false），策略 allowed 账号 `Nobodyanonymou-s`。实测 GitHub 源 `health=ready`（0 notifications; next poll ≥60s）。
+- `FORK_TGZ` 更新为 `dsh-superagent-sw-0.1.0-cf86c49.tgz`；NOTICE/MANIFEST/README 同步。
+
 ## [0.2.10] - 2026-12-28
 
 ### 仓库卡改监 Issue、控制台仓库配置即时生效

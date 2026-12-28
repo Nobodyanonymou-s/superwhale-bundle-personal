@@ -3,13 +3,13 @@
 # dsh-reme-lite-0.6.0-cf98b76.tgz · 76199 B · 来源=refer/dsh-reme-lite@cf98b76 本地重打（仅改 engines.dsh → ^0.2.1-alpha.2 || ^0.3.0-rc.4）
 #   npm=dsh-reme-lite@0.6.0（tar 实读 package/package.json）· 包内自带 cordis.patch.yml（node-memory 隔离组 insert）
 #   peerDependencies 仍 @deepseek-ai/schemastery: 3.18.5（精确；0.3.0 ~3.20.1 下报 missing peer 警告，运行见 #221 报告）
-# dsh-superagent-sw-0.1.0-5d2d9bb.tgz · 245642 B · 来源=fork 仓 dsh-superagent-sw@5d2d9bb（由 #125 同 pin 1756eb0 派生；#232 适配 DSH 0.4.0-rc.1；#235 增 agent 人设/worker 路由）
+# dsh-superagent-sw-0.1.0-cf86c49.tgz · 245794 B · 来源=fork 仓 dsh-superagent-sw@cf86c49（由 #125 同 pin 1756eb0 派生；#232 适配 DSH 0.4.0-rc.1；#235 增 agent 人设/worker 路由）
 #   peer 放宽 cordis >=4.0.5-alpha.1 <5 / schemastery >=3.18.5-alpha.1 <4 / dsh-* >=0.2.1-alpha.2 <0.5.0；engines.dsh ^0.2.1-alpha.2 || ^0.3.0-rc.4 || ^0.4.0-rc.1
-#   5d2d9bb：room source 读 agents-roster，@agent 路由与 worker persona 注入；stateDir 接受 Windows 路径；工具 allow 过滤
+#   cf86c49：Windows 探测不依赖 env 可执行文件（GitHub 源可用）；room source/agent 路由/worker persona 等沿用 5d2d9bb
 #   v0.2.1 随包（#224-3）：独立 profile superagent 形态，#231 起默认随包自动装，见 NOTICE §随包-2 与 README「Superagent 侧车」
 #   （原 §3 指针系笔误、#231 校准）；tarball 自带 LICENSE（MIT）、未携带 NOTICE.md（fork files 缺口，NOTICE 如实声明）
 # LICENSE=Apache-2.0；NOTICE=上游/周边组件钉版与随包/未纳入声明（随包 files 携带；NOTICE 指纹随 #231 文档校准更新）
 c76eeecca11e61d5c327193e80c5d6440161de8f59c4f4323958978fcbc58e3e  vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-362659158e710df397a27cd4dc509bf98c9df8aac9deba46676a153d145a8f1b  vendor/dsh-superagent-sw-0.1.0-5d2d9bb.tgz
+1a794935eeb8de1677e2d37de8e2024c84524d4d8819f5e0b6463c04aa2fd382  vendor/dsh-superagent-sw-0.1.0-cf86c49.tgz
 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
-b48c32f285abb1c75be4ba4fb43d7d6c2ab8c8c2ad7d0809d293bc089709a96e  NOTICE
+403894e6f2deffcafa2112a4f426dda43cfb0d3a968e651ef230fe7349b34016  NOTICE
