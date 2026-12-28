@@ -2,12 +2,12 @@
 
 一个随 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 启动的本地 AI 工作台：把对话、计划、仓库动态、架构图、长期记忆和 agent 编排收进一个页面。
 
-**包名**：`superwhale-bundle-personal` · **版本**：0.2.9 · **形态**：DSH bundle + 本机 loopback 服务
+**包名**：`superwhale-bundle-personal` · **版本**：0.2.10 · **形态**：DSH bundle + 本机 loopback 服务
 
 ## 设计取向
 
 - **Local-first**：数据、索引和凭证都在本机；固定 `general` 房间、免登录、只监听 `127.0.0.1`。
-- **可核对的证据**：计划有验收项与依赖，仓库卡有真实 commit/PR 数据，架构图记录候选写者与渲染状态。
+- **可核对的证据**：计划有验收项与依赖，仓库卡有真实 commit / Issue 数据，架构图记录候选写者与渲染状态。
 - **Agent 原生**：控制台可以直接注册 agent、写人设 / 系统提示词，既支持 `@name` 点名，也支持 superagent 调度 worker。
 - **可扩展的插件边界**：DSH profile 负责安装与生命周期，载体插件只维护自己的 HTTP 服务与 SQLite 数据。
 - **开箱可跑**：发布 tarball 已带预构建依赖，离线即可安装。
@@ -18,7 +18,7 @@
 |---|---|
 | 个人工作台 | 消息流、计划看板（状态 / 标签 / 验收项 / 依赖）、依赖图；可在顶栏切换五张卡片 |
 | 控制台 | 顶栏 `⚙ 控制台`：仓库配置、EDD 开关、Superagent 并发与评估设置、Agent 创建开关与人设编辑 |
-| 仓库卡 | 随包 Node 采集器：本地仓 commit 热力与最近提交；GitHub 公开仓 mirror 与 PR 流水；保存配置即触发，之后定时采集 |
+| 仓库卡 | 随包 Node 采集器：本地仓 commit 热力与最近提交；GitHub Issues 监听（开放 Issue 列表）；配置即时保存并触发采集，之后定时采集 |
 | 架构卡 | 按主仓库由 `dsh` agent 绘制并验证；保存配置或点「agent 生成」触发，卡片显示写者并自动渲染 |
 | Agent / Superagent | 控制台建号可写人设 / 系统提示词；`@name` 直接调用，也可被 superagent 当作 worker；侧车随包安装 |
 | 长期记忆 | 随包 `dsh-reme-lite`：`memory_search` / `memory_write` / `memory_dream` / `memory_schedule`，数据保存在本地 Markdown 工作区 |
@@ -39,10 +39,10 @@
 从发布 tarball 开始（tarball 内含 `package/vendor/`）：
 
 ```bash
-tar -xzf superwhale-bundle-personal-0.2.9.tgz
+tar -xzf superwhale-bundle-personal-0.2.10.tgz
 
 dsh plugin --profile web add ./package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile web add ./superwhale-bundle-personal-0.2.9.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.10.tgz
 ```
 
 采用两步安装的原因是：bundle 使用外置 vendor 依赖来适配 pnpm 对 tarball 内 `file:` 依赖的解析方式。`dsh-reme-lite` 通过自己的 `cordis.patch.yml` 插入 `node-memory` 行，bundle 的 patch 只插入 `superwhale-carrier`，每行保持单一来源。
@@ -79,7 +79,7 @@ DSH_HOME="$HOME/.dsh-sw" dsh --profile web --host 127.0.0.1 --port 0
 
 点顶栏的 **`⚙ 控制台`** 打开本机配置页：
 
-- **仓库**：添加 / 删除仓库、设 `primary`（主仓库，用于架构图）、填写本地路径或 GitHub `owner/name`；保存即触发采集，字段校验会在页面回显。
+- **仓库**：添加 / 删除仓库、设 `primary`（主仓库，用于架构图）、填写本地路径与可选 GitHub `owner/name`；启用/停用、删除、添加、切换 primary 会立即保存并触发采集（停用 primary 自动切换下一个启用仓库），字段校验会在页面回显。
 - **EDD**：开启或关闭本地记账开关（默认关闭）。
 - **Superagent**：显示侧车状态、运行 / 排队数与并发上限；调整「并行工单数」（1–16，写入侧车 executor 设置）与评估模式（`off` / `observe` / `auto`）。侧车离线时页面显示可重试的连接提示，其他设置照常可用。
 - **Agent**：持久开关「启用 Agent 创建」；建号表单包含 `name`、preset 与 **人设 / 系统提示词**；已建 agent 可在此列表中修改人设并保存。
@@ -95,10 +95,10 @@ Content-Type: application/json
 {"v":1,"repos":[{"id":"my-repo","kind":"local","path":"C:/abs/path/to/repo"}],"primary":"my-repo"}
 ```
 
-- `kind: "local"` 使用绝对路径；`kind: "github"` 使用 `slug: "owner/name"`，可附加 `branch`。GitHub mirror 当前适配公开仓库，私有仓库请通过本地路径接入。
-- `tokenRef` 接收 `env:变量名`（如 `env:GH_TOKEN`）用于 GitHub PR 面，明文 token 会被 400 拒绝；环境变量缺失时 PR 面会给出明确错误，commit 面照常采集。
+- `kind: "local"` 使用绝对路径，可附加可选 `slug: "owner/name"`：commit 走本地 git，开放 Issue 从该 GitHub 仓库监听；`kind: "github"` 用 `slug: "owner/name"` 克隆公开仓 mirror 读取 commits，可附加 `branch`。
+- `tokenRef` 接收 `env:变量名`（如 `env:GH_TOKEN`）用于 GitHub Issues API（公开仓可匿名），明文 token 会被 400 拒绝；环境变量缺失时 Issue 面给出明确错误，commit 面照常采集。GitHub PR 请求已关闭。
 - 保存后约 2 秒触发首采，之后默认每 3600 秒采集一次（`SUPERWHALE_REPOS_COLLECT_S` 可调，下限 60 秒）。
-- 采集结果写入 `general/repos-digest` 对象，卡片通过 `GET /repos` 读取；仓库卡同时提供概览、14 天热力与 PR 流水。
+- 采集结果写入 `general/repos-digest` 对象，卡片通过 `GET /repos` 读取；仓库卡同时提供概览、14 天热力与开放 Issue 列表。保存/删除仓库后卡片会自动补拉，无需等 60 秒轮询。
 
 ## 架构图：按仓库联动的 agent 绘制
 
@@ -221,8 +221,8 @@ node --check lib/index.js
 ```
 
 - `tests/carrier.test.mjs`（5 个测试）：以临时 SQLite 与随机端口启动完整个人载体，覆盖 `/features` / 健康检查 / 页面、单用户路由裁剪、计划与依赖、仓库配置校验、Agent 开关与建号 / 人设 / roster、EDD 开关、架构状态降级。
-- `tests/repos-collector.test.mjs`（2 个测试）：在临时 git 仓库上运行真实采集器，验证 14 天 commit digest 与空配置输出。
-- 当前共 **7** 个测试。运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+；本机在 24.x 验证）。某些受限沙箱会禁止 Node 子进程，请在允许子进程的终端执行。
+- `tests/repos-collector.test.mjs`（3 个测试）：在临时 git 仓库上运行真实采集器，验证 14 天 commit digest、空配置输出，以及 Issue 监听（过滤 pull_request、不请求 `/pulls`）。
+- 当前共 **8** 个测试。运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+；本机在 24.x 验证）。某些受限沙箱会禁止 Node 子进程，请在允许子进程的终端执行。
 
 工作台前端在 `workbench-ts` 中通过 `node build.mjs` 构建为 `workbench.html` 后放入 `carrier/`；本仓库携带预构建产物。修改 `carrier/chat.mjs` 后可重新 `pnpm pack` 并从发布路径安装 / 重载；部分 DSH 版本热更新会继续命中旧 ESM 模块，重启 DSH 即可刷新。
 
@@ -248,7 +248,7 @@ CHANGELOG.md          版本历史
 
 - `dsh-superagent-sw` 0.1.0（pin `5d2d9bb`）已适配 DSH 0.4.0-rc.1：包括 Windows `stateDir` 绝对路径、主 Session 工具 allowlist 过滤（Windows 环境使用 `pwsh` 等实际继承工具）、engines / peers 放宽。bundle 的 engines 同时覆盖 DSH 0.2.1-rc.4、0.3.0-rc.4 与 0.4.0-rc.1。
 - 单用户本地模式固定 `general` 房间并监听回环地址；如需公网或多人访问，请在前面加网关鉴权与房间隔离。
-- 仓库采集对 GitHub 公开仓使用匿名 mirror；私有仓库通过本地路径接入。`tokenRef` 仅保存环境变量名，可用于 GitHub API 的 PR 面。
+- 仓库采集对 GitHub 公开仓使用匿名 mirror；本地仓配 `slug` 时会匿名调用公开 Issues API。`tokenRef` 仅保存环境变量名，可用于 GitHub Issues API。
 - 架构图是 agent 生成的结构导航图，`archify validate` 校验候选结构与格式；技术决策可结合代码评审、测试与运行证据核对。
 - 侧车模型钥匙由本机环境提供，插件本身不保存密钥；`dsh-superagent-sw` 是本 bundle 随包的 fork，详见 `NOTICE`。
 - 本项目为独立社区项目，DSH 与随包第三方组件遵循各自许可；详见 `NOTICE` 与 `LICENSE`。

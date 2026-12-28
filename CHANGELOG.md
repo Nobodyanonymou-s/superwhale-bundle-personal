@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.10] - 2026-12-28
+
+### 仓库卡改监 Issue、控制台仓库配置即时生效
+
+- **仓库采集器**：`carrier/repos-collect.mjs` 停止 GitHub pulls 请求，改为 GitHub Issues 监听（`state=open`，过滤 GitHub Issues API 中混入的 pull_request 项）；digest 由 `prs` 改为 `issues`（slug/issue/title/author/state/created_at/updated_at/comments/labels）。`kind:"local"` 可带可选 `slug` 用于 Issues 监听，`tokenRef`（env:NAME）继续只存变量名。
+- **工作台仓库卡**：`workbench-ts/src/repos/repos.tsx` 的「流水 / PR」改为「Issue」列表（编号、标题、作者、更新时间、状态、评论数）；EDD 只保留记账面，移除 PR 预填按钮。
+- **控制台仓库配置**：`personal.tsx` 的启用/停用、删除、添加、切换 primary 立即 `PUT /repos/config`，不再只改本地 state；停用当前 primary 自动选择下一个启用仓库，解除保存被拦。`shell.tsx` 仓库卡数据 effect 依赖 `reposCfgTick`，保存后在 3.5s / 9s 补拉，去掉 60s 延迟。
+- **页面**：workbench 重建 365,305 B（sha256 `69b11c1149f477422f092dbe3553fa6147730ea3b72f6b1e4d92bd9d2b04686a`）。
+- **测试**：`tests/repos-collector.test.mjs` 增加 Issue 监听（过滤 PR、无 pulls 请求）用例；`tests/carrier.test.mjs` 增加 local 仓可选 slug 用例。共 8 个测试通过。
+
 ## [0.2.9] - 2026-12-28
 
 ### 修复：顶栏「＋」新建计划无反应（#237）

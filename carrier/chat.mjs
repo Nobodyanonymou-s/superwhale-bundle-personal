@@ -1293,7 +1293,9 @@ function validateReposConfig(cfg) {
     ids.add(r.id)
     if (r.kind === 'local') {
       if (typeof r.path !== 'string' || !/^(\/|[A-Za-z]:[\\/])/.test(r.path)) return { error: `local 需绝对路径：${r.id}` }
-      if ('slug' in r) return { error: `local 不收 slug：${r.id}` }
+      // local 仓可带 GitHub slug：commit 走本地 git，Issues 仍按 slug 走 GitHub API（remote 可公开访问时无需 tokenRef）。
+      if ('slug' in r && (typeof r.slug !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r.slug)))
+        return { error: `slug 须为 owner/name：${r.id}` }
     } else if (r.kind === 'github') {
       if (typeof r.slug !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r.slug)) return { error: `github 需 slug owner/name：${r.id}` }
       if ('path' in r) return { error: `github 不收 path：${r.id}` }

@@ -57,7 +57,7 @@ test('local repo collector writes a 14-day digest from real git history', async 
       assert.equal(entry.daily.reduce((sum, day) => sum + day.n, 0), 1)
       assert.ok(entry.week >= 1)
       assert.match(entry.recent.join('\n'), /initial commit/)
-      assert.deepEqual(digest.prs, [])
+      assert.deepEqual(digest.issues, [])
     } finally {
       collector.stop()
     }
@@ -84,6 +84,51 @@ test('collector with no repo config writes an empty digest without throwing', as
       collector.stop()
     }
   } finally {
+    try { db?.close() } catch {}
+    rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('collector watches open GitHub issues for a slug repo, filters pull_request items, and never calls pulls', async () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'swbp-collector-issues-'))
+  let db
+  const originalFetch = globalThis.fetch
+  const fetched = []
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: tmp })
+    writeFileSync(path.join(tmp, 'README.md'), '# issues demo\n')
+    execFileSync('git', ['-C', tmp, 'add', 'README.md'])
+    execFileSync('git', ['-C', tmp, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial commit'])
+    db = makeDb(path.join(tmp, 'chat.db'))
+    db.prepare('INSERT INTO objects(room_id,key,content,updated_at) VALUES(?,?,?,?)').run('general', 'repos-config', JSON.stringify({
+      v: 1,
+      repos: [{ id: 'demo-issues', kind: 'local', path: tmp, slug: 'owner/demo', enabled: true }],
+      primary: 'demo-issues',
+    }), new Date().toISOString())
+    globalThis.fetch = async (url) => {
+      fetched.push(String(url))
+      return new Response(JSON.stringify([
+        { number: 7, title: 'first issue', user: { login: 'alice' }, state: 'open', created_at: '2026-12-27T00:00:00Z', updated_at: '2026-12-27T01:00:00Z', comments: 2, labels: [{ name: 'bug' }] },
+        { number: 8, title: 'a pull request is not an issue', user: { login: 'bob' }, state: 'open', updated_at: '2026-12-28T00:00:00Z', pull_request: { url: 'https://api.github.com/repos/owner/demo/pulls/8' } },
+      ]), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const collector = createReposCollector({ db, dir: tmp })
+    try {
+      const result = await collector.collect()
+      assert.equal(result.ok, true)
+      assert.deepEqual(result.errors, [])
+      const digest = JSON.parse(db.prepare("SELECT content FROM objects WHERE room_id='general' AND key='repos-digest'").get().content)
+      assert.deepEqual(digest.issues.map((x) => [x.slug, x.issue, x.title, x.author, x.comments, x.labels]), [['owner/demo', 7, 'first issue', 'alice', 2, ['bug']]])
+      assert.equal(digest.issues[0].state, 'open')
+      assert.ok(fetched.length >= 1)
+      assert.ok(fetched.every((u) => u.includes('/issues?') && u.includes('state=open')))
+      assert.ok(fetched.every((u) => !u.includes('/pulls')))
+      assert.equal('prs' in digest, false)
+    } finally {
+      collector.stop()
+    }
+  } finally {
+    globalThis.fetch = originalFetch
     try { db?.close() } catch {}
     rmSync(tmp, { recursive: true, force: true })
   }

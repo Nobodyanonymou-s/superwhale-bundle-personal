@@ -130,7 +130,7 @@ test('personal mode trims multi-user routes while plans and dependencies work', 
   assert.deepEqual(plan.body.items[1].blocked_by, [1])
 })
 
-test('repos config validates schema and stays local-only', async () => {
+test('repos config validates schema and accepts local git plus optional GitHub issue slug', async () => {
   const initial = await request('GET', '/repos/config')
   assert.equal(initial.status, 200)
   assert.deepEqual({ v: initial.body.v, repos: initial.body.repos, primary: initial.body.primary }, { v: 1, repos: [], primary: null })
@@ -145,6 +145,15 @@ test('repos config validates schema and stays local-only', async () => {
   })
   assert.equal(plaintextToken.status, 400)
   assert.match(String(plaintextToken.body.error), /tokenRef/)
+
+  const localWithSlug = await request('PUT', '/repos/config', {
+    v: 1,
+    repos: [{ id: 'demo', kind: 'local', path: ROOT, slug: 'owner/demo', enabled: true }],
+    primary: 'demo',
+  })
+  assert.equal(localWithSlug.status, 200)
+  assert.equal(localWithSlug.body.config.repos[0].slug, 'owner/demo')
+  assert.equal(localWithSlug.body.config.primary, 'demo')
 
   const saved = await request('PUT', '/repos/config', { v: 1, repos: [] })
   assert.equal(saved.status, 200)
