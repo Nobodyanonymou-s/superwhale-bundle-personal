@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.12] - 2026-12-28
+
+### 架构图渲染修复 & 采集器生命周期
+
+- **架构卡黑白棋盘格**：`archExtract(html)` 之前只取 archify deliver 产出的 `<svg>`，但 archify 3.x 的主题变量（`--mask`、`--frontend-fill` 等）与 `.c-*` / `.t-*` SVG 基类在页面级 `<style>` 里；缺这些规则会让透明填充退回浏览器默认黑色。新增 `carrier/arch-svg-style.mjs` 把主样式里与 SVG 相关的规则和浅/深主题变量内联进 `<svg>`（用 `data-archify-embed` 作用域隔离，避免 `:root`/`body`/`.toolbar` 泄漏到工作台），并补 `--bg` 背景（`data-theme="light"`）。个人工作台普通 div 挂载与团队 iframe 换图共用 `/arch/svg`，两处都得到自包含 SVG。
+- **采集器生命周期**：`chat.mjs start()` 的 PERSONAL 分支把 12s 启动联动定时器保存并在 `server` close 时清理；`repos-collect.mjs start()` 的 8s 首采 timer 也记入手柄，`stop()` 一次清掉首采/定时/防抖 timer。热重载/停用 bundle 不再遗留旧采集器定时器（旧版本还带规则启发式候选生成，会在 agent 稿后误覆盖）。
+- **测试**：新增 `tests/arch-svg-style.test.mjs` 三个回归用例；bundle 测试共 11 个，全部通过。
+
 ## [0.2.11] - 2026-12-28
 
 ### Superagent Windows GitHub CLI 探测修复

@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { spawn } from 'node:child_process'
 import { createReposCollector } from './repos-collect.mjs'   // #226（tooling-req #226）：个人形态仓库采集器（团队形态不调度不采集，见 start() 的 PERSONAL 门控）
+import { inlineArchSvgStyles } from './arch-svg-style.mjs'   // archify deliver 的页面级主题变量/SVG 基类随 <svg> 自包含（否则个人架构卡默认为黑）
 
 // ── B1（#52 去多人裁剪层，2026-12-05）：个人形态单一来源（服务端 env，import 期求值）──
 //   PERSONAL=1 ⇒ 个人形态：内部强制 CHAT_AUTH=0（覆盖 env，见 :128）、强制 loopback 绑定、多人房间管理面路由级 404。
@@ -1368,7 +1369,9 @@ function archExtract(html) {
     }
     if (ce >= 0) cardsHtml = html.slice(ci, ce)   // 扫不到归零（未闭合）⇒ null，前端只换 svg
   }
-  return { svg, cardsHtml }
+  // archify 3.x 把主题变量与 .c-*/.t-* 基类放在页面级 <style> 中；只取 <svg> 会丢掉它们。
+  // 让个人工作台（普通 div 内挂 SVG）和团队 iframe 换图都能独立出正确颜色。
+  return { svg: inlineArchSvgStyles(html, svg), cardsHtml }
 }
 // 渲染：badSha 命中 ⇒ 直接回失败（不起子进程）；单槽缓存同 sha ⇒ 直接回；有 inflight ⇒ 单飞共用。
 // **deliver + check --require-provenance** 两步——不跑 browser-check（镜像无 Chrome）；work 目录在 os.tmpdir()（不碰 /data），finally 整删零残留。
@@ -3348,9 +3351,17 @@ export function start(opts = {}) {
         reposKick = () => rc.kick()
         rc.start().catch((e) => console.error(`[repos-collect] ⚠ 启动失败：${e?.message || e}`))
         // #236：启动后补一次联动——已有配置但尚无 agent 稿（或只剩旧启发式稿）时自动请 agent 画
-        setTimeout(() => {
+        const startupTimer = setTimeout(() => {
           try { const cfg = archReadReposConfig(); if (cfg) archAutoTrigger(cfg, cfg, 'startup') } catch (e) { console.error(`[arch-agent] ⚠ 启动联动失败：${e?.message || e}`) }
-        }, 12_000).unref?.()
+        }, 12_000)
+        startupTimer.unref?.()
+        // 热重载/停用 bundle 时 server.close() 必须一起停掉采集器和启动联动定时器；
+        // 否则旧模块的定时器会留在宿主进程里（旧版本还带规则启发式生成器）。
+        server.once('close', () => {
+          try { rc.stop() } catch { /* best effort */ }
+          clearTimeout(startupTimer)
+          reposKick = () => {}
+        })
       }
       console.log(`[carrier-chat] 群聊载体 ${server.address().address}:${port}（T1.1：房间/成员/消息 + @解析 + 串行化；db=${DB_PATH}；宿主发布 127.0.0.1:27101${PERSONAL ? '；personal=1（多人房间管理面 404、免票）' : ''}）`)
       console.log(`[carrier-chat] 点名未接提醒：${PERSONAL ? `开（#224-1 个人形态动态名单=general 成员∩账号表，现 ${personalAgents().join(',') || '空'}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : NUDGE_AGENTS.length ? `开（名单 ${NUDGE_AGENTS.join(',')}；点名后 ${NUDGE_AFTER_S}s 无发言即提醒；每 ${NUDGE_TICK_S}s 扫一次）` : '关（SUPERWHALE_NUDGE_AGENTS 未设）'}`)

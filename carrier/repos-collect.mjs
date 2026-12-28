@@ -136,7 +136,7 @@ const parseIssues = (raws, repoSlug) => {
 /** 创建采集器实例（chat.mjs 在 PERSONAL 启动；db=node:sqlite 句柄、dir=状态目录=dirname(CHAT_DB)）。 */
 export function createReposCollector({ db, dir }) {
   const mirrorDir = path.join(dir, 'repo-mirrors')
-  let running = false, kickTimer = null, intervalTimer = null
+  let running = false, kickTimer = null, intervalTimer = null, startupTimer = null
 
   const collect = async () => {
     if (running) return { skipped: 'already-running' }
@@ -189,7 +189,8 @@ export function createReposCollector({ db, dir }) {
     /** 启动：首采（8s 后，让房/库先稳）+ 定时（缺省 3600s，env SUPERWHALE_REPOS_COLLECT_S 可调，下界 60）。 */
     async start() {
       const intervalS = Math.max(60, Number(process.env.SUPERWHALE_REPOS_COLLECT_S) || 3600)
-      setTimeout(() => { collect().catch((e) => console.error(`[repos-collect] ⚠ 首采失败：${e?.message || e}`)) }, 8_000).unref?.()
+      startupTimer = setTimeout(() => { startupTimer = null; collect().catch((e) => console.error(`[repos-collect] ⚠ 首采失败：${e?.message || e}`)) }, 8_000)
+      startupTimer.unref?.()
       intervalTimer = setInterval(() => { collect().catch((e) => console.error(`[repos-collect] ⚠ 定采失败：${e?.message || e}`)) }, intervalS * 1000)
       intervalTimer.unref?.()
       console.error(`[repos-collect] 已启动（首采 8s 后；定时每 ${intervalS}s；配置=GET /repos/config 同源）`)
@@ -200,6 +201,11 @@ export function createReposCollector({ db, dir }) {
       kickTimer = setTimeout(() => { kickTimer = null; collect().catch((e) => console.error(`[repos-collect] ⚠ 触发采失败：${e?.message || e}`)) }, 2_000)
       kickTimer.unref?.()
     },
-    stop() { if (intervalTimer) clearInterval(intervalTimer); if (kickTimer) clearTimeout(kickTimer) },
+    stop() {
+      if (startupTimer) clearTimeout(startupTimer)
+      if (intervalTimer) clearInterval(intervalTimer)
+      if (kickTimer) clearTimeout(kickTimer)
+      startupTimer = null; intervalTimer = null; kickTimer = null
+    },
   }
 }
