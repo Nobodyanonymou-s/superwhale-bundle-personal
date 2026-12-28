@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.17] - 2026-12-28
+
+### DSH 左侧入口
+
+- 新增 `client.js`（`dsh.client` Web 插件）：在 DSH 侧栏「新会话」旁注册 `sidebar.session.action` 入口按钮（宽侧栏显示「工作台」+ 图标，收起状态为图标按钮），点击在新窗口打开工作台。
+- Host 插件通过 `webServer.register` 增加 `GET /superwhale`（exact、anonymous）：302 重定向到当前实际载体地址，端口随 OS 分配变化时链接始终有效。
+- Host 插件用 `webServer.tapIndex` 向首页注入 `<meta name="superwhale-entry-url">`（当前 DSH Host 的绝对地址）；客户端读取它再挂到链接上，避免 DSH Desktop 的 `dsh-app://` 页面把相对 `/superwhale` 解析成 app 内部路由。点击由桌面壳打开系统浏览器。
+- 新增 `tests/client-entry.test.mjs` 覆盖清单 / 插槽注册 / 链接渲染 / host 路由（测试总数 15）。
+
 ## [0.2.16] - 2026-12-28
 
 ### 个人版默认卡片配比

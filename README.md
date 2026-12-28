@@ -2,7 +2,7 @@
 
 一个随 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 启动的本地 AI 工作台：把对话、计划、仓库动态、架构图、长期记忆和 agent 编排收进一个页面。
 
-**包名**：`superwhale-bundle-personal` · **版本**：0.2.16 · **形态**：DSH bundle + 本机 loopback 服务
+**包名**：`superwhale-bundle-personal` · **版本**：0.2.17 · **形态**：DSH bundle + 本机 loopback 服务
 
 ## 设计取向
 
@@ -23,6 +23,7 @@
 | Agent / Superagent | 控制台建号可写人设 / 系统提示词；`@name` 直接调用，也可被 superagent 当作 worker；侧车随包安装 |
 | 长期记忆 | 随包 `dsh-reme-lite`：`memory_search` / `memory_write` / `memory_dream` / `memory_schedule`，数据保存在本地 Markdown 工作区 |
 | EDD 记账 | 可选的工时/贡献记账层，本机主人可在控制台开启 |
+| DSH 左侧入口 | 侧栏「新会话」旁带「工作台」按钮，点击新窗口打开工作台；`/superwhale` 始终指向当前载体端口 |
 
 工作台页面是预构建的 `carrier/workbench.html`；卡片栏最多同时显示 3 张，显示哪 3 张保存在各浏览器 localStorage 中，五个候选始终可切换。
 
@@ -39,10 +40,10 @@
 从发布 tarball 开始（tarball 内含 `package/vendor/`）：
 
 ```bash
-tar -xzf superwhale-bundle-personal-0.2.16.tgz
+tar -xzf superwhale-bundle-personal-0.2.17.tgz
 
 dsh plugin --profile web add ./package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile web add ./superwhale-bundle-personal-0.2.16.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.17.tgz
 ```
 
 采用两步安装的原因是：bundle 使用外置 vendor 依赖来适配 pnpm 对 tarball 内 `file:` 依赖的解析方式。`dsh-reme-lite` 通过自己的 `cordis.patch.yml` 插入 `node-memory` 行，bundle 的 patch 只插入 `superwhale-carrier`，每行保持单一来源。
@@ -68,6 +69,8 @@ DSH_HOME="$HOME/.dsh-sw" dsh --profile web --host 127.0.0.1 --port 0
 ```
 
 在浏览器打开该地址即可进入工作台。
+
+安装并在 DSH 中启用后，侧栏顶部「新会话」按钮右侧会出现「工作台」入口（收起侧栏时显示图标按钮），点击即在新窗口打开工作台。Host 插件通过 `webServer.tapIndex` 向首页注入 `<meta name="superwhale-entry-url">`（当前 DSH Host 的绝对地址 `http://…/superwhale`），客户端读取后挂到链接上；DSH Desktop 的页面的 origin 是 `dsh-app://app`，绝对地址才能由桌面壳交给系统浏览器打开。这个入口由 Host 插件 302 到当前实际载体端口，因此重载或重启后端口变化无需改链接。
 
 ### 数据位置
 
@@ -186,6 +189,7 @@ Content-Type: application/json
 | 路径 | 用途 |
 |---|---|
 | `GET /` / `GET /healthz` / `GET /features` | 工作台页面、健康检查、形态与功能开关 |
+| `GET /superwhale` | DSH Host 路由：302 到当前载体工作台（给 DSH 左侧入口用） |
 | `GET/POST /rooms/:room/plans`、`…/plans/:id/items`、`PATCH …/items/:seq` | 计划与卡片（状态 `open/doing/review/done/blocked`，支持依赖、验收项） |
 | `GET /rooms/:room/objects[/:key]`、`PUT /rooms/:room/objects/:key` | 房对象（Markdown 文档、候选、digest 等） |
 | `GET/PUT /repos/config`、`GET /repos` | 仓库配置 / 采集结果 |
@@ -223,7 +227,8 @@ node --check lib/index.js
 - `tests/carrier.test.mjs`（5 个测试）：以临时 SQLite 与随机端口启动完整个人载体，覆盖 `/features` / 健康检查 / 页面、单用户路由裁剪、计划与依赖、仓库配置校验、Agent 开关与建号 / 人设 / roster、EDD 开关、架构状态降级。
 - `tests/repos-collector.test.mjs`（3 个测试）：在临时 git 仓库上运行真实采集器，验证 14 天 commit digest、空配置输出，以及 Issue 监听（过滤 pull_request、不请求 `/pulls`）。
 - `tests/arch-svg-style.test.mjs`（4 个测试）：验证 archify 页面级主题变量与 SVG 基类会被内联进提取出的 `<svg>`、不泄漏宿主规则，以及说明卡 HTML 的去缩进。
-- 当前共 **12** 个测试。运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+；本机在 24.x 验证）。某些受限沙箱会禁止 Node 子进程，请在允许子进程的终端执行。
+- `tests/client-entry.test.mjs`（3 个测试）：验证 `dsh.client` 清单、`sidebar.session.action` 插槽注册与 `/superwhale` 链接渲染，以及 Host 的 `/superwhale` 重定向声明。
+- 当前共 **15** 个测试。运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+；本机在 24.x 验证）。某些受限沙箱会禁止 Node 子进程，请在允许子进程的终端执行。
 
 工作台前端在 `workbench-ts` 中通过 `node build.mjs` 构建为 `workbench.html` 后放入 `carrier/`；本仓库携带预构建产物。修改 `carrier/chat.mjs` 后可重新 `pnpm pack` 并从发布路径安装 / 重载；部分 DSH 版本热更新会继续命中旧 ESM 模块，重启 DSH 即可刷新。
 

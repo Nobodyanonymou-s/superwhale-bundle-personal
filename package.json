@@ -1,13 +1,21 @@
 {
   "name": "superwhale-bundle-personal",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "SuperWhale 个人版 bundle：团队页功能 + 去多人裁剪 + 周边插件（非上游、非官方）",
   "license": "Apache-2.0",
   "type": "module",
   "main": "lib/index.js",
-  "exports": { ".": "./lib/index.js", "./cordis.patch.yml": "./cordis.patch.yml", "./package.json": "./package.json" },
+  "exports": { ".": "./lib/index.js", "./client": "./client.js", "./cordis.patch.yml": "./cordis.patch.yml", "./package.json": "./package.json" },
   "scripts": { "test": "node --test" },
-  "files": ["lib/index.js", "cordis.patch.yml", "carrier/", "vendor/", "LICENSE", "NOTICE", "MANIFEST.sha256", "README.md", "CHANGELOG.md"],
+  "files": ["lib/index.js", "client.js", "cordis.patch.yml", "carrier/", "vendor/", "LICENSE", "NOTICE", "MANIFEST.sha256", "README.md", "CHANGELOG.md"],
   "engines": { "node": ">=22.19.0", "dsh": "^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1" },
-  "dsh": { "manifestVersion": 1, "bundle": { "patch": "./cordis.patch.yml" } }
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-sidebar"]
+    }
+  }
 }
