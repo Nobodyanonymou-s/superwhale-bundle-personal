@@ -14,9 +14,9 @@ superwhale-bundle-personal — NOTICE
    - 提供的工具（含）：memory_search / memory_write / memory_dream / memory_schedule
 
 2. dsh-superagent-sw 0.1.0（v0.2.1 起随包；#224-3 / tooling-req #224）
-   - commit 锁：cf86c49（fork 分支 `fix/dsh-0.4.0-rc.1`，从团队 #125 同 pin 1756eb0 派生；文件名 dsh-superagent-sw-0.1.0-cf86c49.tgz；
+   - commit 锁：138459c（fork 分支 `fix/dsh-0.4.0-rc.1`，从团队 #125 同 pin 1756eb0 派生；文件名 dsh-superagent-sw-0.1.0-138459c.tgz；
      MANIFEST.sha256 逐字节校验）
-   - sha256：1a794935eeb8de1677e2d37de8e2024c84524d4d8819f5e0b6463c04aa2fd382
+   - sha256：1f20c3dd044c1dadd67af37ce936e7ff2d3320529fa499ba78d3b0fc3004054e
    - 许可：MIT（tarball 自带 LICENSE；**tarball 未携带 NOTICE.md**——fork `files` 字段未含，属已知缺口，随包含 NOTICE.md 需先修 fork `files` 再改 pin，本版按原 pin 打包并在本条如实声明）
    - 适配基线（#110/#125；v0.2.3 增 0.4.0-rc.1）：engines.dsh `^0.2.1-alpha.2 || ^0.3.0-rc.4 || ^0.4.0-rc.1`；
      peer 放宽 cordis `>=4.0.5-alpha.1 <5` / schemastery `>=3.18.5-alpha.1 <4` / dsh-* `>=0.2.1-alpha.2 <0.5.0`；
@@ -25,6 +25,7 @@ superwhale-bundle-personal — NOTICE
      ② 主 Session 工具 allowlist 按实际继承工具过滤（Windows 无 `bash`，补 `pwsh`；`restrict({allow})` 不再点名未知工具）
    - #235（5d2d9bb）：room source 读 general/agents-roster，支持 @<agent> 直接路由与 worker_agent/persona 注入；worker 系统提示追加该 agent 人设段，权限与报告规则不变
    - Windows 探测修复（cf86c49）：Windows 的 GitHub/Feishu 部署探测不再调用不存在的 `env` 可执行文件，改由 workerProbe 把 `NAME=VALUE` 前缀应用到子进程环境（GitHub 源配置不再 `spawn env ENOENT`）。
+   - 138459c 增量（v0.2.21）：仅 `tests/model-surface.spec.ts` 预算行（orchestrator 59,000→60,000，#235 顶穿 647）；tests 不进 tgz ⇒ 产物与 cf86c49 同字节（sha256 `1f20c3dd…`）。
    - 形态（个人版）：独立 dsh profile `superagent`（专用进程——fork 改进程级 PATH/git 设置需独立重启）+
      `SUPERWHALE_URL` 指个人载体 + `SUPERWHALE_TOKEN_FILE` 指向 O1 建号（POST /agents）产出的一次性 token 文件；
      **#231 起默认随包自动装**（载体首启自动建档+装包+写机器配置，幂等；失败不拦载体启动）；

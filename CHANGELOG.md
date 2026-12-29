@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.21] - 2026-12-29
+
+### Superagent 随包 pin 同步至 fork 138459c
+
+- 团队侧 #234 将 superagent sidecar 切至 fork `138459c`（cf86c49 + 仅 `tests/model-surface.spec.ts` 预算 1 行 59,000→60,000；tests 不进 tgz ⇒ 产物与 cf86c49 同字节）。
+- 随包 vendor 同步：`vendor/dsh-superagent-sw-0.1.0-138459c.tgz`（245,704 B，sha256 `1f20c3dd…`）替换 `…-cf86c49.tgz`；`FORK_TGZ` / MANIFEST / NOTICE / README 同步。
+- 无运行时行为变化。
+
 ## [0.2.20] - 2026-12-29
 
 ### 随包附带 EDD 资料

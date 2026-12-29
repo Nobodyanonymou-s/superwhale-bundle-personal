@@ -2,7 +2,7 @@
 
 一个随 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 启动的本地 AI 工作台：把对话、计划、仓库动态、架构图、长期记忆和 agent 编排收进一个页面。
 
-**包名**：`superwhale-bundle-personal` · **版本**：0.2.20 · **形态**：DSH bundle + 本机 loopback 服务
+**包名**：`superwhale-bundle-personal` · **版本**：0.2.21 · **形态**：DSH bundle + 本机 loopback 服务
 
 ## 设计取向
 
@@ -49,10 +49,10 @@
 从发布 tarball 开始（tarball 内含 `package/vendor/`）：
 
 ```bash
-tar -xzf superwhale-bundle-personal-0.2.20.tgz
+tar -xzf superwhale-bundle-personal-0.2.21.tgz
 
 dsh plugin --profile web add ./package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile web add ./superwhale-bundle-personal-0.2.20.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.21.tgz
 ```
 
 采用两步安装的原因是：bundle 使用外置 vendor 依赖来适配 pnpm 对 tarball 内 `file:` 依赖的解析方式。`dsh-reme-lite` 通过自己的 `cordis.patch.yml` 插入 `node-memory` 行，bundle 的 patch 只插入 `superwhale-carrier`，每行保持单一来源。
@@ -144,7 +144,7 @@ Content-Type: application/json
 载体在个人形态启动时自动检查 `$DSH_HOME/profiles/superagent`：
 
 1. 若尚未安装 `dsh-superagent-sw`，执行 `dsh --profile superagent --from-default-profile web --dump-config` 建立专用 profile；
-2. 安装 `vendor/dsh-superagent-sw-0.1.0-cf86c49.tgz`；
+2. 安装 `vendor/dsh-superagent-sw-0.1.0-138459c.tgz`；
 3. 写入 `profiles/superagent/cordis.patch.yml`：webserver `127.0.0.1:3180`，stateDir 默认 `~/.superwhale/superagent-state/orchestrator`。
 
 自动安装是幂等的；安装失败会记录日志，载体继续启动，可随后手工执行前两步并写入配置。侧车的启动由本机命令控制，模型钥匙也由本机环境提供。
@@ -261,7 +261,7 @@ CHANGELOG.md          版本历史
 
 ## 兼容性与运行边界
 
-- `dsh-superagent-sw` 0.1.0（pin `cf86c49`）已适配 DSH 0.4.0-rc.1：包括 Windows `stateDir` 绝对路径、主 Session 工具 allowlist 过滤（Windows 环境使用 `pwsh` 等实际继承工具）、engines / peers 放宽。bundle 的 engines 同时覆盖 DSH 0.2.1-rc.4、0.3.0-rc.4 与 0.4.0-rc.1。
+- `dsh-superagent-sw` 0.1.0（pin `138459c`）已适配 DSH 0.4.0-rc.1：包括 Windows `stateDir` 绝对路径、主 Session 工具 allowlist 过滤（Windows 环境使用 `pwsh` 等实际继承工具）、engines / peers 放宽。bundle 的 engines 同时覆盖 DSH 0.2.1-rc.4、0.3.0-rc.4 与 0.4.0-rc.1。
 - 单用户本地模式固定 `general` 房间并监听回环地址；如需公网或多人访问，请在前面加网关鉴权与房间隔离。
 - 仓库采集对 GitHub 公开仓使用匿名 mirror；本地仓配 `slug` 时会匿名调用公开 Issues API。`tokenRef` 仅保存环境变量名，可用于 GitHub Issues API。
 - 架构图是 agent 生成的结构导航图，`archify validate` 校验候选结构与格式；技术决策可结合代码评审、测试与运行证据核对。
