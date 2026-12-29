@@ -6,9 +6,10 @@ const root = new URL('../', import.meta.url)
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 
 test('client entry manifest: web client export, sidebar activation, packaged files', () => {
-  assert.equal(pkg.version, '0.2.19')
+  assert.equal(pkg.version, '0.2.20')
   assert.equal(pkg.exports['./client'], './client.js')
   assert.ok(pkg.files.includes('client.js'))
+  assert.ok(pkg.files.includes('docs/'))
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.equal(pkg.dsh.client.immediately, true)
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar'))
@@ -85,4 +86,21 @@ test('host plugin exposes the fixed /superwhale redirect route', () => {
   assert.match(source, /302/)
   assert.match(source, /superwhale-entry-url/)
   assert.match(source, /tapIndex/)
+})
+
+test('EDD reference docs are packaged: index, abridged whitepaper, ADR-0005', () => {
+  const read = (p) => readFileSync(new URL(p, root), 'utf8')
+  const index = read('docs/edd/README.md')
+  const excerpt = read('docs/edd/whitepaper-excerpt.md')
+  const adr = read('docs/edd/ADR-0005-单位性质与三条线.md')
+  assert.match(index, /whitepaper-excerpt\.md/)
+  assert.match(index, /ADR-0005/)
+  assert.match(adr, /三条线互不换算/)
+  for (const heading of ['## 0. ', '## 1. ', '## 2. ', '## 3. ', '## 7. ', '## 8. ', '## 10. ']) {
+    assert.ok(excerpt.includes(heading), 'excerpt should keep ' + heading)
+  }
+  for (const omitted of ['## 4. ', '## 5. ', '## 6. ', '## 9. ']) {
+    assert.ok(!excerpt.includes(omitted), 'excerpt should omit ' + omitted)
+  }
+  assert.equal((excerpt.match(/^## 0\. /gm) || []).length, 1, 'section 0 heading appears once')
 })

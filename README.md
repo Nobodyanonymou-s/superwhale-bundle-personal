@@ -2,7 +2,7 @@
 
 一个随 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 启动的本地 AI 工作台：把对话、计划、仓库动态、架构图、长期记忆和 agent 编排收进一个页面。
 
-**包名**：`superwhale-bundle-personal` · **版本**：0.2.17 · **形态**：DSH bundle + 本机 loopback 服务
+**包名**：`superwhale-bundle-personal` · **版本**：0.2.20 · **形态**：DSH bundle + 本机 loopback 服务
 
 ## 设计取向
 
@@ -27,6 +27,15 @@
 
 工作台页面是预构建的 `carrier/workbench.html`；卡片栏最多同时显示 3 张，显示哪 3 张保存在各浏览器 localStorage 中，五个候选始终可切换。
 
+## EDD 资料
+
+包内 `docs/edd/` 随附 EDD（等价开发日）的设计资料，入口见 [docs/edd/README.md](docs/edd/README.md)：
+
+- `whitepaper-excerpt.md`：《EDD 组织价值体系白皮书》V1.1-r1 节选（保留摘要与边界、单位/会计、治理红线、实施时序、未解决问题）。
+- `ADR-0005-单位性质与三条线.md`：单位性质裁决与否决/后置清单。
+
+工作台内的 EDD 仍是可选的**最简记账层**（开关默认关闭，本机主人可在控制台开启）；三条红线不变：对生产零门禁、与人事解耦、唯一消耗途径是纪念品。
+
 ## 环境要求
 
 - **DSH**：`engines.dsh` = `^0.2.1-rc.4 || ^0.3.0-rc.4 || ^0.4.0-rc.1`；当前主要在 DSH 0.4.0-rc.1 上验证。
@@ -40,10 +49,10 @@
 从发布 tarball 开始（tarball 内含 `package/vendor/`）：
 
 ```bash
-tar -xzf superwhale-bundle-personal-0.2.17.tgz
+tar -xzf superwhale-bundle-personal-0.2.20.tgz
 
 dsh plugin --profile web add ./package/vendor/dsh-reme-lite-0.6.0-cf98b76.tgz
-dsh plugin --profile web add ./superwhale-bundle-personal-0.2.17.tgz
+dsh plugin --profile web add ./superwhale-bundle-personal-0.2.20.tgz
 ```
 
 采用两步安装的原因是：bundle 使用外置 vendor 依赖来适配 pnpm 对 tarball 内 `file:` 依赖的解析方式。`dsh-reme-lite` 通过自己的 `cordis.patch.yml` 插入 `node-memory` 行，bundle 的 patch 只插入 `superwhale-carrier`，每行保持单一来源。
