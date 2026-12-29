@@ -1,0 +1,2 @@
+record_id,batch_id,repo,pr,first_merge_commit,task_type,complexity,event_at,recorded_at,dedupe_status,duplicate_of,acceptance_status,acceptance_evidence,acceptance_evidence_url,evidence_level,evidence_refs,standard_hours,edd,observed_hours,retry_count,rework_hours,human_cost_cny,model_cost_cny,other_cost_cny,defect_status,defect_observed_at,pmf_version,pmf_status,pmf_missing_reason,annotator,reviewed_by,review_status,confidence,notes
+

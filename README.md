@@ -22,19 +22,16 @@
 | 架构卡 | 按主仓库由 `dsh` agent 绘制并验证；保存配置或点「agent 生成」触发，卡片显示写者并自动渲染 |
 | Agent / Superagent | 控制台建号可写人设 / 系统提示词；`@name` 直接调用，也可被 superagent 当作 worker；侧车随包安装 |
 | 长期记忆 | 随包 `dsh-reme-lite`：`memory_search` / `memory_write` / `memory_dream` / `memory_schedule`，数据保存在本地 Markdown 工作区 |
-| EDD 记账 | 可选的工时/贡献记账层，本机主人可在控制台开启 |
+| EDD 记账 | 可选的验收工作量记账层，本机主人可在控制台开启 |
 | DSH 左侧入口 | 侧栏全局面板区「自动化任务」下方的「工作台」按钮，点击进入内嵌工作台主面板（并可在新窗口打开）；`/superwhale` 始终指向当前载体端口 |
 
 工作台页面是预构建的 `carrier/workbench.html`；卡片栏最多同时显示 3 张，显示哪 3 张保存在各浏览器 localStorage 中，五个候选始终可切换。
 
 ## EDD 资料
 
-包内 `docs/edd/` 随附 EDD（等价开发日）的设计资料，入口见 [docs/edd/README.md](docs/edd/README.md)：
+[EDD 资料索引](docs/edd/README.md) 收录[白皮书节选](docs/edd/whitepaper-excerpt.md)、[ADR-0005](docs/edd/ADR-0005-单位性质与三条线.md)、[经济学与数学模型](docs/edd/economic-model.md) 和面向真实数据的[人工标注指南](docs/edd/annotation-guide.md)。标注数据可从[CSV 模板](docs/edd/annotation-template.csv)开始。运行 `node docs/edd/model-example.mjs` 可用模拟数据比较同等交付的成本，复算工时区间与风险示例。
 
-- `whitepaper-excerpt.md`：《EDD 组织价值体系白皮书》V1.1-r1 节选（保留摘要与边界、单位/会计、治理红线、实施时序、未解决问题）。
-- `ADR-0005-单位性质与三条线.md`：单位性质裁决与否决/后置清单。
-
-工作台内的 EDD 仍是可选的**最简记账层**（开关默认关闭，本机主人可在控制台开启）；三条红线不变：对生产零门禁、与人事解耦、唯一消耗途径是纪念品。
+工作台仅提供默认关闭的最简记账层。EDD 记录标准工作量，不影响生产请求，不用于人事决策，也不参与流通。设计中唯一的消费用途是纪念品。
 
 ## 环境要求
 
@@ -233,11 +230,12 @@ node --check carrier/repos-collect.mjs
 node --check lib/index.js
 ```
 
-- `tests/carrier.test.mjs`（5 个测试）：以临时 SQLite 与随机端口启动完整个人载体，覆盖 `/features` / 健康检查 / 页面、单用户路由裁剪、计划与依赖、仓库配置校验、Agent 开关与建号 / 人设 / roster、EDD 开关、架构状态降级。
+- `tests/carrier.test.mjs`（6 个测试）：以临时 SQLite 与随机端口启动完整个人载体，覆盖 `/features` / 健康检查 / 页面、单用户路由裁剪、计划与依赖、仓库配置校验、Agent 开关与建号 / 人设 / roster、EDD 开关、三档手动登记与去重、架构状态降级。
 - `tests/repos-collector.test.mjs`（3 个测试）：在临时 git 仓库上运行真实采集器，验证 14 天 commit digest、空配置输出，以及 Issue 监听（过滤 pull_request、不请求 `/pulls`）。
 - `tests/arch-svg-style.test.mjs`（4 个测试）：验证 archify 页面级主题变量与 SVG 基类会被内联进提取出的 `<svg>`、不泄漏宿主规则，以及说明卡 HTML 的去缩进。
-- `tests/client-entry.test.mjs`（3 个测试）：验证 `dsh.client` 清单、`sidebar.session.action` 插槽注册与 `/superwhale` 链接渲染，以及 Host 的 `/superwhale` 重定向声明。
-- 当前共 **15** 个测试。运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+；本机在 24.x 验证）。某些受限沙箱会禁止 Node 子进程，请在允许子进程的终端执行。
+- `tests/client-entry.test.mjs`（5 个测试）覆盖 DSH 客户端清单、侧栏面板、工作台入口和 EDD 资料与模型算例。
+- `tests/edd-annotation.test.mjs`（2 个测试）校验人工标注样例，以及缺失证据和重复 ID 的错误提示。
+- 运行环境需有 `git` 与 Node `node:sqlite`（Node 22.19+）。部分测试会在临时目录中调用 Git。
 
 工作台前端在 `workbench-ts` 中通过 `node build.mjs` 构建为 `workbench.html` 后放入 `carrier/`；本仓库携带预构建产物。修改 `carrier/chat.mjs` 后可重新 `pnpm pack` 并从发布路径安装 / 重载；部分 DSH 版本热更新会继续命中旧 ESM 模块，重启 DSH 即可刷新。
 

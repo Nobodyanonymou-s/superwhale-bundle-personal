@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 const root = new URL('../', import.meta.url)
@@ -88,11 +89,14 @@ test('host plugin exposes the fixed /superwhale redirect route', () => {
   assert.match(source, /tapIndex/)
 })
 
-test('EDD reference docs are packaged: index, abridged whitepaper, ADR-0005', () => {
+test('EDD reference docs link the abridged whitepaper, ADR-0005 and model', () => {
   const read = (p) => readFileSync(new URL(p, root), 'utf8')
   const index = read('docs/edd/README.md')
   const excerpt = read('docs/edd/whitepaper-excerpt.md')
+  const model = read('docs/edd/economic-model.md')
   const adr = read('docs/edd/ADR-0005-单位性质与三条线.md')
+  for (const doc of [index, excerpt]) assert.ok(doc.includes('](economic-model.md)'))
+  assert.ok(model.includes('](model-example.mjs)'))
   assert.match(index, /whitepaper-excerpt\.md/)
   assert.match(index, /ADR-0005/)
   assert.match(adr, /三条线互不换算/)
@@ -103,4 +107,8 @@ test('EDD reference docs are packaged: index, abridged whitepaper, ADR-0005', ()
     assert.ok(!excerpt.includes(omitted), 'excerpt should omit ' + omitted)
   }
   assert.equal((excerpt.match(/^## 0\. /gm) || []).length, 1, 'section 0 heading appears once')
+})
+
+test('EDD model worked examples pass their numerical checks offline', () => {
+  execFileSync(process.execPath, ['docs/edd/model-example.mjs'], { cwd: root, windowsHide: true })
 })

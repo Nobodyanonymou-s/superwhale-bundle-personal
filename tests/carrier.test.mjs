@@ -223,3 +223,47 @@ test('personal EDD toggle is usable and archify degrades gracefully without road
   assert.match(String(arch.body.note), /进度/)
   assert.ok(arch.body.render)
 })
+
+test('R25 manual EDD uses v1 amounts and counts each repo/PR once on the board', async (t) => {
+  const settings = await request('GET', '/edd/settings')
+  assert.equal(settings.status, 200)
+  const setEnabled = async (enabled) => {
+    const result = await request('PUT', '/edd/settings', { enabled })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.enabled, enabled)
+  }
+  t.after(() => setEnabled(settings.body.enabled))
+
+  const entries = [
+    { repo: 'edd/app', pr: 1, complexity: 'simple', amount: 1 },
+    { repo: 'edd/app', pr: 2, complexity: 'complex', amount: 1.5 },
+    { repo: 'edd/lib', pr: 1, complexity: 'high', amount: 2.5 },
+  ]
+  const mint = ({ repo, pr, complexity }) => request('POST', '/edd/mint', { repo, pr, complexity })
+  await setEnabled(false)
+  assert.equal((await mint(entries[0])).status, 403)
+
+  await setEnabled(true)
+  for (const entry of entries) {
+    const result = await mint(entry)
+    assert.equal(result.status, 200)
+    assert.equal(result.body.minted, entry.amount)
+    assert.equal(result.body.complexity, entry.complexity)
+  }
+  const repeated = await mint({ ...entries[0], complexity: 'high' })
+  assert.equal(repeated.status, 200)
+  assert.equal(repeated.body.duplicate, true)
+
+  const board = await request('GET', '/edd/board')
+  assert.equal(board.status, 200)
+  const { mints, balance, distribution, weekly } = board.body
+  assert.equal(mints.length, entries.length)
+  for (const { repo, pr, amount } of entries) {
+    const row = mints.find((m) => m.repo === repo && m.pr === pr)
+    assert.equal(row?.edd_amount, amount)
+    assert.equal(row.origin, 'manual')
+  }
+  assert.equal(balance, 5)
+  assert.deepEqual(distribution, { 简单: 1, 复杂: 1, 高复杂: 1 })
+  assert.equal(weekly.reduce((sum, week) => sum + week.mint, 0), 5)
+})
