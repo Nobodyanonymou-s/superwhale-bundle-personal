@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.22] - 2026-12-30
+
+### 工作台视觉刷新、品牌图标与 EDD 研究资料
+
+- 界面：工作台改用更紧凑的浅/深色主题（Linear-inspired），收紧群聊与卡片列间距，去掉「依赖图 / 仓库 / 架构」卡的冗余副标题和聊天栏、分隔条上的 ⇔ 箭头（列宽拖拽保留）。
+- 品牌：新增随包 `carrier/assets/superwhale-mark.svg`（虎鲸标识：侧栏、面板顶栏、工作台顶栏、登录页与 favicon）和 `superwhale-mascot.svg`（大肥鱼吉祥物：登录页与空聊天插画）；两条静态资源路径加入白名单。
+- EDD：扩写 `docs/edd/`：新增 `economic-model.md`（经济学与数学模型）、`annotation-guide.md` / `annotation-card.md` / CSV 模板（人工标注）、可离线复算的 `model-example.mjs` 与校验脚本 `validate-annotations.mjs`；白皮书节选更新为社区读本；补充模型算例与标注测试。
+- 源码同步：新视觉样式、图标/吉祥物与副标题/箭头清理已回写蓝图 `workbench-ts` 并重建，团队页 `workbench.html` 同源更新。
+- 测试 21/21 通过；未改动生产门禁或 EDD 记账逻辑。
+
 ## [0.2.21] - 2026-12-29
 
 ### Superagent 随包 pin 同步至 fork 138459c

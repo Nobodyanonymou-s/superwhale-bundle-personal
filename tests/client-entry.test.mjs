@@ -7,7 +7,7 @@ const root = new URL('../', import.meta.url)
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 
 test('client entry manifest: web client export, sidebar activation, packaged files', () => {
-  assert.equal(pkg.version, '0.2.21')
+  assert.equal(pkg.version, '0.2.22')
   assert.equal(pkg.exports['./client'], './client.js')
   assert.ok(pkg.files.includes('client.js'))
   assert.ok(pkg.files.includes('docs/'))
