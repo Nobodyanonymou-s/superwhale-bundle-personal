@@ -15,6 +15,13 @@ test('client entry manifest: web client export, sidebar activation, packaged fil
   assert.equal(pkg.dsh.client.immediately, true)
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar'))
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-layout'))
+  const mascot = readFileSync(new URL('carrier/assets/superwhale-mascot.svg', root), 'utf8')
+  const workbench = readFileSync(new URL('carrier/workbench.html', root), 'utf8')
+  assert.match(workbench, /rel="icon" type="image\/svg\+xml" href="\/assets\/superwhale-mark\.svg"/)
+  assert.match(workbench, /className:"sw-brand"[^]*?src:"\/assets\/superwhale-mark\.svg"/)
+  assert.match(workbench, /className:"sw-login-brand"[^]*?src:"\/assets\/superwhale-mascot\.svg"/)
+  assert.equal(mascot.match(/href="#fin-ear"/g)?.length, 2)
+  assert.equal(mascot.match(/href="#hair-bow"/g)?.length, 1)
 })
 
 test('client entry registers the automations-below panel row and main panel', async () => {
@@ -57,6 +64,12 @@ test('client entry registers the automations-below panel row and main panel', as
     const iconSvg = icon.type(icon.props)
     assert.equal(iconSvg.type, 'svg')
     assert.equal(iconSvg.props.width, 16)
+    const mark = readFileSync(new URL('carrier/assets/superwhale-mark.svg', root), 'utf8')
+    assert.equal(iconSvg.props.viewBox, mark.match(/viewBox="([^"]+)"/)[1])
+    assert.equal(iconSvg.props.fill, 'currentColor')
+    assert.equal(iconSvg.props['aria-hidden'], 'true')
+    assert.equal(iconSvg.children[0].props.fillRule, 'evenodd')
+    assert.equal(iconSvg.children[0].props.d, mark.match(/<path[^>]* d="([^"]+)"/)[1].trim().replace(/\s+/g, ' '))
 
     const main = regs.get('main')
     assert.ok(main)

@@ -1450,13 +1450,15 @@ function archRender(source, force = false, writer = '') {
 // 优先，dev 态兜底读仓根 workbench-ng/dist（构建不入 git，BUILD.md 记 build 记录）。
 const NG_DIRS = ['./assets/ng/', '../../../workbench-ng/dist/'].map((p) => fileURLToPath(new URL(p, import.meta.url)))
 const NG_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }
-// #58 M2 渲染管线（classic 工作台）：vendor UMD 三件静态段。白名单映射（路由键→文件）——无路径拼接即无穿越面
+// classic 工作台静态段：vendor UMD 与品牌图标白名单映射（路由键→文件）——无路径拼接即无穿越面
 //（比 /ng 的 realpath 校验更小：键是字面量，%2e%2e 解码变体同样落不进表）；文件头注释即版本锚
 //（marked@15.0.12 / purify@3.4.17 / hljs@11.11.1 common 子集，总量 ~197KB，离线可用）
-const VENDOR_FILES = {
+const WORKBENCH_ASSETS = {
   '/assets/vendor/marked.min.js': ['./assets/vendor/marked.min.js', NG_TYPES['.js']],
   '/assets/vendor/purify.min.js': ['./assets/vendor/purify.min.js', NG_TYPES['.js']],
   '/assets/vendor/highlight.min.js': ['./assets/vendor/highlight.min.js', NG_TYPES['.js']],
+  '/assets/superwhale-mark.svg': ['./assets/superwhale-mark.svg', NG_TYPES['.svg']],
+  '/assets/superwhale-mascot.svg': ['./assets/superwhale-mascot.svg', NG_TYPES['.svg']],
 }
 // R23：ROADMAP 对象解析 → T 计划点状态（[x]→done / [-]→doing / [~]·[ ]→todo；T<major>.<minor> → t<major><minor>）
 function roadmapStatus(roadmapMd) {
@@ -1810,16 +1812,16 @@ const routes = async (req, res, url) => {
     res.end('ng: not found')
     return
   }
-  // #58 M2 vendor 静态段（classic 渲染管线）：白名单三件，no-store 与 /arch 同口径（文件名不带 hash，防升级后旧缓存）
-  if (req.method === 'GET' && VENDOR_FILES[pathname]) {
-    const [rel, type] = VENDOR_FILES[pathname]
+  // classic 静态段：白名单文件，no-store 与 /arch 同口径（文件名不带 hash，防升级后旧缓存）
+  if (req.method === 'GET' && Object.hasOwn(WORKBENCH_ASSETS, pathname)) {
+    const [rel, type] = WORKBENCH_ASSETS[pathname]
     try {
       const buf = fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url))) // G0 A1: read before writeHead (missing file -> 404, not ERR_HTTP_HEADERS_SENT crash)
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' })
       res.end(buf)
     } catch {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
-      res.end('vendor: not found')
+      res.end('asset: not found')
     }
     return
   }
@@ -3250,7 +3252,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x')
   // ── 账号系统（2026-09-23，N7 公司体验补件）：CHAT_AUTH=1 时写面须 Bearer，身份由 token 派生 ──
   //   免鉴权面：GET /healthz、GET /（工作台页）、GET /classic、GET /auth/status、GET /ng*（workbench-ng 工作台）、
-  //   GET /assets/vendor*（#58 渲染管线 vendor——<script src> 不带 Authorization 头，不放开即 401 白页）
+  //   GET 工作台静态资源白名单（脚本、图标、登录插画的请求不带 Authorization 头）
   //   服务身份：SUPERWHALE_SERVICE_TOKEN（宿主脚本 obs/repos/告警用，写面放行、sender 自带）
   if (CHAT_AUTH) {
     const p = url.pathname
@@ -3267,7 +3269,7 @@ const server = http.createServer((req, res) => {
     // #54 开放面路径（/agents、/open/v1/*）：跳过通用 Bearer 401 闸——鉴权/限流/审计/关态 404 全在 routes() 的 openSurface 自有段
     //   （否则关态无票会先吃 401 而非契约要求的 404；错票也会先被这里 401 掉、走不到 open_audit 与未认证 per-IP 桶）。
     const isOpenSurfPath = p === '/agents' || p === '/open/v1' || p.startsWith('/open/v1/')
-    const open = ((req.method === 'GET' && (p === '/healthz' || p === '/' || p === '/classic' || p === '/auth/status' || p === '/features' || p.startsWith('/brand') || p.startsWith('/arch') || p.startsWith('/ng') || p.startsWith('/assets/vendor')))
+    const open = ((req.method === 'GET' && (p === '/healthz' || p === '/' || p === '/classic' || p === '/auth/status' || p === '/features' || p.startsWith('/brand') || p.startsWith('/arch') || p.startsWith('/ng') || Object.hasOwn(WORKBENCH_ASSETS, p)))
       || (internal && req.method === 'GET')) && !isQRead   // #72 A 硬切（灰切观测一周 message_post_free 全零后）：internal 的 POST /messages 不再免票——不带票 ⇒ 401
     // 带凭证即解析（dsh 2752 §三实锄：internal 面跳过本段 ⇒ Bearer 永不被读，有效 token 也 identity-blind）：
     // internal + 显式 Bearer = 想要身份的主体（如团队面 dsh 调 /accounts）——解析并挂 swUser/swRole；

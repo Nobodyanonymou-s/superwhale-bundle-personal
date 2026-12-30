@@ -93,6 +93,12 @@ test('features start closed and health/page are served', async () => {
   assert.equal(page.status, 200)
   const file = await readFile(path.join(ROOT, 'carrier', 'workbench.html'), 'utf8')
   assert.equal(page.text, file)
+  for (const name of ['superwhale-mark.svg', 'superwhale-mascot.svg']) {
+    const asset = await request('GET', '/assets/' + name)
+    assert.equal(asset.status, 200)
+    assert.match(asset.headers.get('content-type') || '', /image\/svg\+xml/)
+    assert.equal(asset.text, await readFile(path.join(ROOT, 'carrier', 'assets', name), 'utf8'))
+  }
   for (const marker of ['newPlanDialog', 'newPlanName', 'agPersona', 'saMaxWorkers', 'openAgentSwitch', 'personalConsole']) {
     assert.ok(page.text.includes(marker), `served page should include ${marker}`)
   }
